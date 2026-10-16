@@ -1,0 +1,42 @@
+services:
+  qdrant:
+    image: ${QDRANT_IMAGE:-qdrant/qdrant:latest}
+    ports:
+      - "${QDRANT_PORT:-6333}:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    # NOTE: qdrant/qdrant ships NO curl/wget (upstream issues #3491/#4250,
+    # deliberate attack-surface reduction). Probe via the bash builtin
+    # /dev/tcp instead — no external binary required. bash must be invoked
+    # explicitly: compose runs CMD-SHELL under sh (dash), which lacks /dev/tcp.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  app:
+    build:
+      context: .
+      args:
+        APP_PORT: ${APP_PORT:-8000}
+    ports:
+      - "${APP_PORT:-8000}:${APP_PORT:-8000}"
+    env_file:
+      - .env.docker
+    environment:
+      APP_PORT: ${APP_PORT:-8000}
+      APP_HOST: ${APP_HOST:-0.0.0.0}
+    volumes:
+      - ./documents:/app/documents:ro
+      - ./data:/app/data
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: uvicorn api:app --host 0.0.0.0 --port ${APP_PORT:-8000}
+
+volumes:
+  qdrant_data:

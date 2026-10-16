@@ -1,0 +1,9 @@
+agent-framework
+fastapi
+uvicorn[standard]
+qdrant-client
+pypdf
+python-decouple
+httpx
+python-multipart
+pytest
