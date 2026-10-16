@@ -66,7 +66,10 @@ async def ingest_file(
     acl_groups: str | None = Form(default=None),
 ):
     suffix = Path(file.filename or config.UPLOAD_FALLBACK_FILENAME).suffix.lower()
-    allowed = {e.lower() if e.startswith(".") else f".{e.lower()}" for e in config.SUPPORTED_EXTENSIONS}
+    allowed = {
+        e.lower() if e.startswith(".") else f".{e.lower()}"
+        for e in config.SUPPORTED_EXTENSIONS
+    }
     if suffix not in allowed:
         raise HTTPException(422, f"supported: {','.join(sorted(allowed))}")
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
@@ -122,9 +125,7 @@ def search(query: str, groups: str | None = None, limit: int | None = None):
         if groups
         else list(config.DEFAULT_ACL_GROUPS)
     )
-    return retrieve_passages(
-        query, authorized_groups=authorized_groups, limit=limit
-    )
+    return retrieve_passages(query, authorized_groups=authorized_groups, limit=limit)
 
 
 @app.post("/ask")

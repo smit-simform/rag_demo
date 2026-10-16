@@ -1,4 +1,5 @@
 """Retrieval: embed query -> Qdrant search with mandatory server-side ACL filter."""
+
 from qdrant_client import QdrantClient, models
 
 import config
@@ -39,7 +40,7 @@ def retrieve_passages(
         query_filter=build_acl_filter(authorized_groups),
         limit=limit or config.TOP_K,
         with_payload=True,
-        score_threshold=0.4
+        score_threshold=0.4,
     )
     hits = []
     for point in res.points:
