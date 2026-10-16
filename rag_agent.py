@@ -10,6 +10,7 @@ tool loop (`create_rag_agent`) is used for OpenRouter, while local llama.cpp
 uses direct `/chat/completions` with pre-retrieved passages (same grounding,
 no framework round-trip).
 """
+
 import httpx
 from agent_framework import Agent
 from agent_framework.openai import OpenAIChatClient

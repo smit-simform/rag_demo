@@ -1,11 +1,11 @@
-"""FastAPI ingestion service. LLM server stays on host; only Qdrant + app in compose."""
-
+"""FastAPI ingestion + retrieval service. LLM server stays on host; only Qdrant + app in compose."""
+import json
 import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 
 import config
 from ingest_service import (
@@ -17,6 +17,18 @@ from ingest_service import (
 )
 from rag_agent import answer_question
 from retrieval_service import retrieve_passages
+from schemas import (
+    AskRequest,
+    AskResponse,
+    DeleteResponse,
+    DocumentRecord,
+    HealthResponse,
+    IngestRequest,
+    IngestResponse,
+    Passage,
+    SearchParams,
+    Source,
+)
 
 
 @asynccontextmanager
@@ -28,42 +40,30 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title=config.APP_TITLE, lifespan=lifespan)
 
 
-def _default_acl_groups() -> list[str]:
-    return list(config.DEFAULT_ACL_GROUPS)
-
-
-class IngestRequest(BaseModel):
-    title: str = Field(min_length=1)
-    text: str = Field(min_length=1)
-    source: str = ""
-    acl_groups: list[str] = Field(default_factory=_default_acl_groups)
-
-
-@app.get("/health")
+@app.get("/health", response_model=HealthResponse)
 def health():
-    return {
-        "status": "ok",
-        "qdrant_url": config.QDRANT_URL,
-        "embed_model": config.EMBED_MODEL,
-        "collection": config.COLLECTION,
-    }
+    return HealthResponse(
+        status="ok",
+        qdrant_url=config.QDRANT_URL,
+        embed_model=config.EMBED_MODEL,
+        collection=config.COLLECTION,
+    )
 
 
-@app.post("/ingest")
+@app.post("/ingest", response_model=IngestResponse)
 def ingest(req: IngestRequest):
-    if not req.text.strip():
-        raise HTTPException(422, "text must not be empty")
     try:
-        return ingest_text(req.title, req.text, req.source, req.acl_groups)
+        result = ingest_text(req.title, req.text, req.source, req.acl_groups)
     except ValueError as e:
         raise HTTPException(422, str(e))
+    return IngestResponse(**result)
 
 
-@app.post("/ingest/file")
+@app.post("/ingest/file", response_model=IngestResponse)
 async def ingest_file(
     file: UploadFile = File(...),
-    title: str | None = Form(default=None),
-    acl_groups: str | None = Form(default=None),
+    title: Annotated[str | None, Form()] = None,
+    acl_groups: Annotated[str | None, Form()] = None,
 ):
     suffix = Path(file.filename or config.UPLOAD_FALLBACK_FILENAME).suffix.lower()
     allowed = {
@@ -81,7 +81,6 @@ async def ingest_file(
         tmp_path.unlink(missing_ok=True)
     if not text.strip():
         raise HTTPException(422, "no extractable text")
-    import json
 
     groups = list(config.DEFAULT_ACL_GROUPS)
     if acl_groups:
@@ -91,47 +90,52 @@ async def ingest_file(
             )
         except Exception:
             groups = [acl_groups]
-    return ingest_text(
-        title or (file.filename or config.UPLOAD_FALLBACK_FILENAME.replace(".txt", "")),
-        text,
-        file.filename or config.UPLOAD_FALLBACK_FILENAME,
-        groups,
+    req = IngestRequest(
+        title=title or (file.filename or config.UPLOAD_FALLBACK_FILENAME),
+        text=text,
+        source=file.filename or config.UPLOAD_FALLBACK_FILENAME,
+        acl_groups=groups,
     )
+    try:
+        result = ingest_text(req.title, req.text, req.source, req.acl_groups)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return IngestResponse(**result)
 
 
-@app.get("/documents")
+@app.get("/documents", response_model=list[DocumentRecord])
 def get_documents():
-    return list_documents()
+    return [DocumentRecord(**d) for d in list_documents()]
 
 
-@app.delete("/documents/{doc_id}")
+@app.delete("/documents/{doc_id}", response_model=DeleteResponse)
 def remove_document(doc_id: str):
     ok = delete_document(doc_id)
     if not ok:
         raise HTTPException(404, "document not found")
-    return {"deleted": doc_id}
+    return DeleteResponse(deleted=doc_id)
 
 
-class AskRequest(BaseModel):
-    question: str = Field(min_length=1)
-    # Dev only: replace with groups from verified authentication.
-    authorized_groups: list[str] | None = None
-
-
-@app.get("/search")
-def search(query: str, groups: str | None = None, limit: int | None = None):
+@app.get("/search", response_model=list[Passage])
+def search(
+    query: Annotated[str, Query(min_length=1, max_length=10_000)],
+    groups: Annotated[str, Query()] = "",
+    limit: Annotated[int | None, Query(ge=1, le=50)] = None,
+):
+    params = SearchParams(query=query, groups=groups, limit=limit)
     authorized_groups = (
-        [g.strip() for g in groups.split(",") if g.strip()]
-        if groups
+        [g.strip() for g in params.groups.split(",") if g.strip()]
+        if params.groups
         else list(config.DEFAULT_ACL_GROUPS)
     )
-    return retrieve_passages(query, authorized_groups=authorized_groups, limit=limit)
+    hits = retrieve_passages(
+        params.query, authorized_groups=authorized_groups, limit=params.limit
+    )
+    return [Passage(**h) for h in hits]
 
 
-@app.post("/ask")
+@app.post("/ask", response_model=AskResponse)
 async def ask(req: AskRequest):
-    if not req.question.strip():
-        raise HTTPException(422, "question must not be empty")
     # Dev only: replace with groups from verified authentication.
     authorized_groups = req.authorized_groups or list(config.DEFAULT_ACL_GROUPS)
     passages = retrieve_passages(req.question, authorized_groups=authorized_groups)
@@ -141,10 +145,10 @@ async def ask(req: AskRequest):
         )
     except Exception as e:
         raise HTTPException(502, f"LLM request failed: {e}")
-    return {
-        "answer": answer,
-        "sources": [
-            {"doc_id": p["doc_id"], "title": p["title"], "source": p["source"]}
+    return AskResponse(
+        answer=answer,
+        sources=[
+            Source(doc_id=p["doc_id"], title=p["title"], source=p["source"])
             for p in passages
         ],
-    }
+    )

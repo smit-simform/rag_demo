@@ -5,6 +5,7 @@ from qdrant_client import QdrantClient, models
 import config
 from embeddings import embed_query
 from ingest_service import get_qdrant
+from schemas import Passage
 
 
 def build_acl_filter(authorized_groups: list[str]) -> models.Filter:
@@ -46,15 +47,15 @@ def retrieve_passages(
     for point in res.points:
         payload = point.payload or {}
         hits.append(
-            {
-                "doc_id": payload.get(config.PAYLOAD_DOC_FIELD, ""),
-                "title": payload.get("title", "Unknown"),
-                "source": payload.get("source", ""),
-                "text": payload.get("text", ""),
-                "chunk_id": payload.get("chunk_id", ""),
-                "chunk_index": payload.get("chunk_index", 0),
-                "score": getattr(point, "score", 0.0),
-            }
+            Passage(
+                doc_id=str(payload.get(config.PAYLOAD_DOC_FIELD, "")),
+                title=str(payload.get("title", "Unknown")),
+                source=str(payload.get("source", "")),
+                text=str(payload.get("text", "")),
+                chunk_id=str(payload.get("chunk_id", "")),
+                chunk_index=int(payload.get("chunk_index", 0) or 0),
+                score=float(getattr(point, "score", 0.0) or 0.0),
+            ).model_dump()
         )
     return hits
 
