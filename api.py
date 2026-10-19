@@ -1,4 +1,5 @@
 """FastAPI ingestion + retrieval service. LLM server stays on host; only Qdrant + app in compose."""
+
 import json
 import tempfile
 from contextlib import asynccontextmanager

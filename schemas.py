@@ -3,6 +3,7 @@
 All models forbid extra fields and validate non-blank strings so malformed
 payloads fail fast at the boundary instead of inside services.
 """
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
