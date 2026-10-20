@@ -14,17 +14,10 @@ no framework round-trip).
 from agent_framework import Agent
 from agent_framework.openai import OpenAIChatClient
 from openai import OpenAI
-from phoenix.otel import register
 
 import config
 from retrieval_service import format_passages, retrieve_passages
-
-tracer_provider = register(
-    project_name="rag_demo",
-)
-
-
-tracer = tracer_provider.get_tracer(__name__)
+from telemetry import tracer
 
 SYSTEM_PROMPT = (
     "You answer questions using ONLY the enterprise passages returned by the "

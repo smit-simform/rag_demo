@@ -7,9 +7,9 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
-from phoenix.otel import register
 
 import config
+from telemetry import tracer
 from ingest_service import (
     delete_document,
     extract_text,
@@ -31,13 +31,6 @@ from schemas import (
     SearchParams,
     Source,
 )
-
-tracer_provider = register(
-    project_name="rag_demo",
-)
-
-
-tracer = tracer_provider.get_tracer(__name__)
 
 
 @asynccontextmanager

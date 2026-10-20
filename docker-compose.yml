@@ -38,5 +38,27 @@ services:
       - "host.docker.internal:host-gateway"
     command: uvicorn api:app --host 0.0.0.0 --port ${APP_PORT:-8000}
 
+  # Grafana LGTM stack (Loki, Grafana, Tempo, Mimir) + bundled OTel Collector.
+  # Dev/demo backend for general distributed tracing + logs + metrics. Coexists
+  # with the host-side Phoenix (LLM traces/evals); see telemetry.py.
+  lgtm:
+    image: grafana/otel-lgtm:latest
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"   # Grafana UI
+      - "${LGTM_OTLP_GRPC_PORT:-4319}:4317"  # OTLP gRPC (host 4319 avoids Phoenix 4317)
+      - "${LGTM_OTLP_HTTP_PORT:-4320}:4318"  # OTLP HTTP (host 4320 avoids Phoenix 4318)
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - lgtm_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
 volumes:
   qdrant_data:
+  lgtm_data:

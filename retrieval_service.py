@@ -1,19 +1,12 @@
 """Retrieval: embed query -> Qdrant search with mandatory server-side ACL filter."""
 
-from phoenix.otel import register
 from qdrant_client import QdrantClient, models
 
 import config
 from embeddings import embed_query
 from ingest_service import get_qdrant
 from schemas import Passage
-
-tracer_provider = register(
-    project_name="rag_demo",
-)
-
-
-tracer = tracer_provider.get_tracer(__name__)
+from telemetry import tracer
 
 
 @tracer.chain

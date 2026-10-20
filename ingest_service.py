@@ -5,19 +5,12 @@ import uuid
 from pathlib import Path
 from uuid import uuid4
 
-from phoenix.otel import register
 from qdrant_client import QdrantClient, models
 
 import config
 from chunking import chunk_text
 from embeddings import embed_texts
-
-tracer_provider = register(
-    project_name="rag_demo",
-)
-
-
-tracer = tracer_provider.get_tracer(__name__)
+from telemetry import tracer
 
 
 @tracer.chain
