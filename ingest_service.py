@@ -5,17 +5,27 @@ import uuid
 from pathlib import Path
 from uuid import uuid4
 
+from phoenix.otel import register
 from qdrant_client import QdrantClient, models
 
 import config
 from chunking import chunk_text
 from embeddings import embed_texts
 
+tracer_provider = register(
+    project_name="rag_demo",
+)
 
+
+tracer = tracer_provider.get_tracer(__name__)
+
+
+@tracer.chain
 def get_qdrant() -> QdrantClient:
     return QdrantClient(url=config.QDRANT_URL)
 
 
+@tracer.chain
 def ensure_collection(client: QdrantClient | None = None) -> None:
     client = client or get_qdrant()
     distance = getattr(
@@ -38,6 +48,7 @@ def ensure_collection(client: QdrantClient | None = None) -> None:
         print(e)
 
 
+@tracer.chain
 def extract_text(path: Path) -> str:
     if path.suffix.lower() == ".pdf":
         from pypdf import PdfReader
@@ -47,6 +58,7 @@ def extract_text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+@tracer.chain
 def init_db() -> None:
     db_path = Path(config.SQLITE_PATH)
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -63,6 +75,7 @@ def init_db() -> None:
         )
 
 
+@tracer.chain
 def register_document(
     doc_id: str, title: str, source: str, acl_groups: list[str], chunk_count: int
 ) -> str:
@@ -77,6 +90,7 @@ def register_document(
     return doc_id
 
 
+@tracer.chain
 def list_documents() -> list[dict]:
     init_db()
     with sqlite3.connect(str(Path(config.SQLITE_PATH))) as con:
@@ -87,6 +101,7 @@ def list_documents() -> list[dict]:
         return [dict(r) for r in rows]
 
 
+@tracer.chain
 def delete_document(doc_id: str) -> bool:
     init_db()
     client = get_qdrant()
@@ -109,6 +124,7 @@ def delete_document(doc_id: str) -> bool:
         return cur.rowcount > 0
 
 
+@tracer.chain
 def upsert_chunks(
     doc_id: str,
     title: str,
@@ -140,6 +156,7 @@ def upsert_chunks(
     return len(points)
 
 
+@tracer.chain
 def ingest_text(
     title: str, text: str, source: str = "", acl_groups: list[str] | None = None
 ) -> dict:

@@ -14,9 +14,17 @@ no framework round-trip).
 import httpx
 from agent_framework import Agent
 from agent_framework.openai import OpenAIChatClient
+from phoenix.otel import register
 
 import config
 from retrieval_service import format_passages, retrieve_passages
+
+tracer_provider = register(
+    project_name="rag_demo",
+)
+
+
+tracer = tracer_provider.get_tracer(__name__)
 
 SYSTEM_PROMPT = (
     "You answer questions using ONLY the enterprise passages returned by the "
@@ -25,6 +33,7 @@ SYSTEM_PROMPT = (
 )
 
 
+@tracer.chain
 def get_chat_client() -> OpenAIChatClient:
     kwargs: dict = {
         "api_key": config.LLM_API_KEY,
@@ -42,6 +51,7 @@ def get_chat_client() -> OpenAIChatClient:
     return OpenAIChatClient(**kwargs)
 
 
+@tracer.chain
 def create_rag_agent(authorized_groups: list[str]) -> Agent:
     """Build an agent whose search tool only sees authorized_groups.
 
@@ -60,7 +70,7 @@ def create_rag_agent(authorized_groups: list[str]) -> Agent:
         tools=[search_documents],
     )
 
-
+@tracer.chain
 def _chat_completion(messages: list[dict]) -> str:
     headers = {"Authorization": f"Bearer {config.LLM_API_KEY}"}
     if config.LLM_PROVIDER == "openrouter":
@@ -83,6 +93,7 @@ def _chat_completion(messages: list[dict]) -> str:
     return resp.json()["choices"][0]["message"]["content"]
 
 
+@tracer.chain
 async def answer_question(
     question: str, authorized_groups: list[str], passages: list[dict] | None = None
 ) -> str:

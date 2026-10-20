@@ -7,3 +7,4 @@ python-decouple
 httpx
 python-multipart
 pytest
+arize-phoenix-otel

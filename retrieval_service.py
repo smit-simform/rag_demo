@@ -1,5 +1,6 @@
 """Retrieval: embed query -> Qdrant search with mandatory server-side ACL filter."""
 
+from phoenix.otel import register
 from qdrant_client import QdrantClient, models
 
 import config
@@ -7,7 +8,15 @@ from embeddings import embed_query
 from ingest_service import get_qdrant
 from schemas import Passage
 
+tracer_provider = register(
+    project_name="rag_demo",
+)
 
+
+tracer = tracer_provider.get_tracer(__name__)
+
+
+@tracer.chain
 def build_acl_filter(authorized_groups: list[str]) -> models.Filter:
     return models.Filter(
         must=[
@@ -19,6 +28,7 @@ def build_acl_filter(authorized_groups: list[str]) -> models.Filter:
     )
 
 
+@tracer.chain
 def retrieve_passages(
     query: str,
     authorized_groups: list[str],
@@ -60,6 +70,7 @@ def retrieve_passages(
     return hits
 
 
+@tracer.chain
 def format_passages(passages: list[dict]) -> str:
     if not passages:
         return "No authorized passages found."

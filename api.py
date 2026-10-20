@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from phoenix.otel import register
 
 import config
 from ingest_service import (
@@ -31,6 +32,13 @@ from schemas import (
     Source,
 )
 
+tracer_provider = register(
+    project_name="rag_demo",
+)
+
+
+tracer = tracer_provider.get_tracer(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -42,6 +50,7 @@ app = FastAPI(title=config.APP_TITLE, lifespan=lifespan)
 
 
 @app.get("/health", response_model=HealthResponse)
+@tracer.chain
 def health():
     return HealthResponse(
         status="ok",
@@ -52,6 +61,7 @@ def health():
 
 
 @app.post("/ingest", response_model=IngestResponse)
+@tracer.chain
 def ingest(req: IngestRequest):
     try:
         result = ingest_text(req.title, req.text, req.source, req.acl_groups)
@@ -61,6 +71,7 @@ def ingest(req: IngestRequest):
 
 
 @app.post("/ingest/file", response_model=IngestResponse)
+@tracer.chain
 async def ingest_file(
     file: UploadFile = File(...),
     title: Annotated[str | None, Form()] = None,
@@ -105,11 +116,13 @@ async def ingest_file(
 
 
 @app.get("/documents", response_model=list[DocumentRecord])
+@tracer.chain
 def get_documents():
     return [DocumentRecord(**d) for d in list_documents()]
 
 
 @app.delete("/documents/{doc_id}", response_model=DeleteResponse)
+@tracer.chain
 def remove_document(doc_id: str):
     ok = delete_document(doc_id)
     if not ok:
@@ -118,6 +131,7 @@ def remove_document(doc_id: str):
 
 
 @app.get("/search", response_model=list[Passage])
+@tracer.chain
 def search(
     query: Annotated[str, Query(min_length=1, max_length=10_000)],
     groups: Annotated[str, Query()] = "",
@@ -136,6 +150,7 @@ def search(
 
 
 @app.post("/ask", response_model=AskResponse)
+@tracer.chain
 async def ask(req: AskRequest):
     # Dev only: replace with groups from verified authentication.
     authorized_groups = req.authorized_groups or list(config.DEFAULT_ACL_GROUPS)
