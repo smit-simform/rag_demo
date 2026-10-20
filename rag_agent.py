@@ -11,9 +11,9 @@ uses direct `/chat/completions` with pre-retrieved passages (same grounding,
 no framework round-trip).
 """
 
-import httpx
 from agent_framework import Agent
 from agent_framework.openai import OpenAIChatClient
+from openai import OpenAI
 from phoenix.otel import register
 
 import config
@@ -72,25 +72,25 @@ def create_rag_agent(authorized_groups: list[str]) -> Agent:
 
 @tracer.chain
 def _chat_completion(messages: list[dict]) -> str:
-    headers = {"Authorization": f"Bearer {config.LLM_API_KEY}"}
+    extra_headers = {}
     if config.LLM_PROVIDER == "openrouter":
         if config.OPENROUTER_REFERER:
-            headers["HTTP-Referer"] = config.OPENROUTER_REFERER
+            extra_headers["HTTP-Referer"] = config.OPENROUTER_REFERER
         if config.OPENROUTER_TITLE:
-            headers["X-Title"] = config.OPENROUTER_TITLE
-    resp = httpx.post(
-        f"{config.LLM_BASE_URL.rstrip('/')}/chat/completions",
-        headers=headers,
-        json={
-            "model": config.LLM_MODEL,
-            "messages": messages,
-            "temperature": config.LLM_TEMPERATURE,
-            "max_tokens": config.LLM_MAX_TOKENS,
-        },
+            extra_headers["X-Title"] = config.OPENROUTER_TITLE
+    client = OpenAI(
+        api_key=config.LLM_API_KEY,
+        base_url=config.LLM_BASE_URL,
         timeout=120.0,
+        default_headers=extra_headers or None,
     )
-    resp.raise_for_status()
-    return resp.json()["choices"][0]["message"]["content"]
+    resp = client.chat.completions.create(
+        model=config.LLM_MODEL,
+        messages=messages,
+        temperature=config.LLM_TEMPERATURE,
+        max_tokens=config.LLM_MAX_TOKENS,
+    )
+    return resp.choices[0].message.content
 
 
 @tracer.chain
