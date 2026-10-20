@@ -1,0 +1,13 @@
+# Local env files — .env.example is the committed template
+.env
+.env.docker
+
+# Python caches / venvs
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Runtime data (SQLite DB, uploaded docs)
+data/

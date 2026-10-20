@@ -63,6 +63,7 @@ def create_rag_agent(authorized_groups: list[str]) -> Agent:
         tools=[search_documents],
     )
 
+
 @tracer.chain
 def _chat_completion(messages: list[dict]) -> str:
     extra_headers = {}

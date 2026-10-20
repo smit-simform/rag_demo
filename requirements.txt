@@ -1,4 +1,5 @@
 agent-framework
+openai
 fastapi
 uvicorn[standard]
 qdrant-client
@@ -8,3 +9,4 @@ httpx
 python-multipart
 pytest
 arize-phoenix-otel
+opentelemetry-exporter-otlp-proto-grpc

@@ -9,7 +9,6 @@ from typing import Annotated
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 
 import config
-from telemetry import tracer
 from ingest_service import (
     delete_document,
     extract_text,
@@ -31,6 +30,7 @@ from schemas import (
     SearchParams,
     Source,
 )
+from telemetry import tracer
 
 
 @asynccontextmanager
