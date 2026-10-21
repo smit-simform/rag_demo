@@ -8,7 +8,7 @@ LLM_BASE_URL = config("LLM_BASE_URL", default="http://localhost:8080/v1")
 LLM_API_KEY = config("LLM_API_KEY", default="not-needed")
 LLM_MODEL = config("LLM_MODEL", default="local-model")
 LLM_TEMPERATURE = config("LLM_TEMPERATURE", default=0.0, cast=float)
-LLM_MAX_TOKENS = config("LLM_MAX_TOKENS", default=5000, cast=int)
+LLM_MAX_TOKENS = config("LLM_MAX_TOKENS", default=50000, cast=int)
 OPENROUTER_REFERER = config("OPENROUTER_REFERER", default="")
 OPENROUTER_TITLE = config("OPENROUTER_TITLE", default="")
 

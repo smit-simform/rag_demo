@@ -9,4 +9,6 @@ httpx
 python-multipart
 pytest
 arize-phoenix-otel
+openinference-instrumentation-openai
+opentelemetry-sdk
 opentelemetry-exporter-otlp-proto-grpc
