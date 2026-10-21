@@ -4,6 +4,8 @@ All models forbid extra fields and validate non-blank strings so malformed
 payloads fail fast at the boundary instead of inside services.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
@@ -91,7 +93,7 @@ class Source(StrictModel):
 
 
 class HealthResponse(StrictModel):
-    status: str = "ok"
+    status: Literal["ok"] = "ok"
     qdrant_url: str = ""
     embed_model: str = ""
     collection: str = ""

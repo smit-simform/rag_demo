@@ -16,13 +16,18 @@ from agent_framework.openai import OpenAIChatClient
 from openai import OpenAI
 
 import config
+from guardrails_service import check_passages, check_scope, check_text
 from retrieval_service import format_passages, retrieve_passages
 from telemetry import tracer
 
 SYSTEM_PROMPT = (
     "You answer questions using ONLY the enterprise passages returned by the "
     "search_documents tool. Cite each claim as [Title]. If the passages do not "
-    "contain the answer, say so explicitly. Never invent facts or sources."
+    "contain the answer, say so explicitly. Never invent facts or sources. "
+    "If the request is not an enterprise question answerable from those passages "
+    "— for example a joke, poem, story, general-knowledge fact, or unrelated "
+    "personal request — refuse politely in one sentence and briefly say what "
+    "kind of questions you can answer."
 )
 
 
@@ -92,9 +97,18 @@ async def answer_question(
     question: str, authorized_groups: list[str], passages: list[dict] | None = None
 ) -> str:
     """Grounded answer. OpenRouter uses the agentic tool loop; local llama.cpp
-    uses direct chat completions (its server lacks the Responses API)."""
+    uses direct chat completions (its server lacks the Responses API).
+
+    Guardrails: the question is screened BEFORE retrieval (Tier 1-3 ladder,
+    raises GuardViolation) and the retrieved chunks are screened BEFORE they
+    enter the LLM context (catches indirect injection via poisoned docs).
+    The scope gate runs LAST, so only injection-clean questions pay its
+    judge round-trip; out-of-scope questions raise OutOfScopeViolation."""
+    check_text(question, label="question")
     if passages is None:
         passages = retrieve_passages(question, authorized_groups)
+    check_passages(passages)
+    check_scope(question)
     if config.LLM_PROVIDER == "openrouter":
         agent = create_rag_agent(authorized_groups)
         result = await agent.run(question)

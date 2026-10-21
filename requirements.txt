@@ -12,3 +12,7 @@ arize-phoenix-otel
 openinference-instrumentation-openai
 opentelemetry-sdk
 opentelemetry-exporter-otlp-proto-grpc
+# Guardrails: Tier 2 ONNX classifier (CPU, no torch) + Tier 3 judge uses `openai` (above)
+onnxruntime
+transformers
+huggingface_hub

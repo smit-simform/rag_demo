@@ -9,6 +9,7 @@ from typing import Annotated
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 
 import config
+from guardrails_service import GuardViolation, OutOfScopeViolation, check_text
 from ingest_service import (
     delete_document,
     extract_text,
@@ -147,11 +148,24 @@ def search(
 async def ask(req: AskRequest):
     # Dev only: replace with groups from verified authentication.
     authorized_groups = req.authorized_groups or list(config.DEFAULT_ACL_GROUPS)
+    # Fail fast BEFORE retrieval/LLM: run the prompt-injection ladder on the
+    # question at the edge. answer_question() re-checks as the authoritative
+    # boundary for non-API callers.
+    try:
+        check_text(req.question, label="question")
+    except GuardViolation as e:
+        raise HTTPException(403, f"blocked by guardrails: {e.verdict.reason}")
     passages = retrieve_passages(req.question, authorized_groups=authorized_groups)
     try:
         answer = await answer_question(
             req.question, authorized_groups, passages=passages
         )
+    except GuardViolation as e:
+        # Raised by check_passages() (poisoned chunk) or the question re-check.
+        raise HTTPException(403, f"blocked by guardrails: {e.verdict.reason}")
+    except OutOfScopeViolation as e:
+        # UX refusal (scope gate), deliberately distinct from injection 403s.
+        raise HTTPException(422, str(e))
     except Exception as e:
         raise HTTPException(502, f"LLM request failed: {e}")
     return AskResponse(
