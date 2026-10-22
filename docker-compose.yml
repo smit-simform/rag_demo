@@ -16,6 +16,27 @@ services:
       retries: 5
       start_period: 20s
 
+  # Arize Phoenix: OpenInference LLM tracing UI + OTLP collector (SQLite backend).
+  # Data persists in the phoenix_data volume via PHOENIX_WORKING_DIR. The app
+  # exports over compose service DNS — see PHOENIX_COLLECTOR_ENDPOINT (.env.docker).
+  # Image is distroless (no shell): healthcheck MUST be exec-form with an
+  # absolute python3 path — CMD-SHELL fails on the missing /bin/sh.
+  phoenix:
+    image: ${PHOENIX_IMAGE:-arizephoenix/phoenix:latest}
+    ports:
+      - "${PHOENIX_UI_PORT:-6006}:6006"        # UI + OTLP HTTP
+      - "${PHOENIX_OTLP_GRPC_PORT:-4317}:4317"  # OTLP gRPC (LGTM stays on host 4319/4320)
+    environment:
+      PHOENIX_WORKING_DIR: /phoenix/data
+    volumes:
+      - phoenix_data:/phoenix/data
+    healthcheck:
+      test: ["CMD", "/usr/bin/python3", "-c", "import urllib.request as u, socket; u.urlopen('http://127.0.0.1:6006/', timeout=5); socket.create_connection(('127.0.0.1', 4317), 3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
   app:
     build:
       context: .
@@ -34,13 +55,15 @@ services:
     depends_on:
       qdrant:
         condition: service_healthy
+      phoenix:
+        condition: service_healthy
     extra_hosts:
       - "host.docker.internal:host-gateway"
     command: uvicorn api:app --host 0.0.0.0 --port ${APP_PORT:-8000}
 
   # Grafana LGTM stack (Loki, Grafana, Tempo, Mimir) + bundled OTel Collector.
   # Dev/demo backend for general distributed tracing + logs + metrics. Coexists
-  # with the host-side Phoenix (LLM traces/evals); see telemetry.py.
+  # with the compose `phoenix` service (LLM traces/evals); see telemetry.py.
   lgtm:
     image: grafana/otel-lgtm:latest
     ports:
@@ -62,3 +85,4 @@ services:
 volumes:
   qdrant_data:
   lgtm_data:
+  phoenix_data:
