@@ -42,6 +42,8 @@ def test_config_defaults_for_local_llamacpp(monkeypatch):
     assert list(cfg.DEFAULT_ACL_GROUPS) == EXPECTED_DEFAULTS["DEFAULT_ACL_GROUPS"]
     assert ".txt" in list(cfg.SUPPORTED_EXTENSIONS)
     assert cfg.APP_PORT == EXPECTED_DEFAULTS["APP_PORT"]
+    assert cfg.QUERY_DECOMPOSITION_ENABLED is False
+    assert cfg.QUERY_DECOMPOSITION_MAX == 3
 
 
 def test_config_openrouter_override(monkeypatch):

@@ -17,7 +17,14 @@ from openai import OpenAI
 
 import config
 from guardrails_service import check_passages, check_scope, check_text
-from retrieval_service import format_passages, retrieve_passages
+from retrieval_service import (
+    RetrievalGroup,
+    flatten,
+    format_groups,
+    format_passages,
+    retrieve_for_question,
+    retrieve_passages,
+)
 from telemetry import tracer
 
 SYSTEM_PROMPT = (
@@ -104,7 +111,9 @@ def _chat_completion(messages: list[dict]) -> str:
 
 @tracer.chain
 async def answer_question(
-    question: str, authorized_groups: list[str], passages: list[dict] | None = None
+    question: str,
+    authorized_groups: list[str],
+    groups: list[RetrievalGroup] | None = None,
 ) -> str:
     """Grounded answer. OpenRouter uses the agentic tool loop; local llama.cpp
     uses direct chat completions (its server lacks the Responses API).
@@ -115,9 +124,9 @@ async def answer_question(
     The scope gate runs LAST, so only injection-clean questions pay its
     judge round-trip; out-of-scope questions raise OutOfScopeViolation."""
     check_text(question, label="question")
-    if passages is None:
-        passages = retrieve_passages(question, authorized_groups)
-    check_passages(passages)
+    if groups is None:
+        groups = retrieve_for_question(question, authorized_groups)
+    check_passages(flatten(groups))
     check_scope(question)
     if config.LLM_PROVIDER == "openrouter":
         agent = create_rag_agent(authorized_groups)
@@ -127,7 +136,7 @@ async def answer_question(
         {"role": "system", "content": SYSTEM_PROMPT},
         {
             "role": "user",
-            "content": f"Evidence:\n{format_passages(passages)}\n\nQuestion: {question}",
+            "content": f"Evidence:\n{format_groups(groups)}\n\nQuestion: {question}",
         },
     ]
     return _chat_completion(messages)

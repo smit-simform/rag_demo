@@ -18,7 +18,7 @@ from ingest_service import (
     list_documents,
 )
 from rag_agent import answer_question
-from retrieval_service import retrieve_passages
+from retrieval_service import flatten, retrieve_for_question
 from schemas import (
     AskRequest,
     AskResponse,
@@ -137,8 +137,10 @@ def search(
         if params.groups
         else list(config.DEFAULT_ACL_GROUPS)
     )
-    hits = retrieve_passages(
-        params.query, authorized_groups=authorized_groups, limit=params.limit
+    hits = flatten(
+        retrieve_for_question(
+            params.query, authorized_groups=authorized_groups, limit=params.limit
+        )
     )
     return [Passage(**h) for h in hits]
 
@@ -155,11 +157,9 @@ async def ask(req: AskRequest):
         check_text(req.question, label="question")
     except GuardViolation as e:
         raise HTTPException(403, f"blocked by guardrails: {e.verdict.reason}")
-    passages = retrieve_passages(req.question, authorized_groups=authorized_groups)
+    groups = retrieve_for_question(req.question, authorized_groups=authorized_groups)
     try:
-        answer = await answer_question(
-            req.question, authorized_groups, passages=passages
-        )
+        answer = await answer_question(req.question, authorized_groups, groups=groups)
     except GuardViolation as e:
         # Raised by check_passages() (poisoned chunk) or the question re-check.
         raise HTTPException(403, f"blocked by guardrails: {e.verdict.reason}")
@@ -172,6 +172,6 @@ async def ask(req: AskRequest):
         answer=answer,
         sources=[
             Source(doc_id=p["doc_id"], title=p["title"], source=p["source"])
-            for p in passages
+            for p in flatten(groups)
         ],
     )

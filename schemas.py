@@ -86,6 +86,12 @@ class Passage(StrictModel):
     score: float = 0.0
 
 
+class QueryPlan(StrictModel):
+    """Structured output of the query-decomposition LLM call."""
+
+    sub_queries: list[str]
+
+
 class Source(StrictModel):
     doc_id: str = ""
     title: str = "Unknown"

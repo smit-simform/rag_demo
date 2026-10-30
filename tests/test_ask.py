@@ -32,14 +32,18 @@ def test_ask_endpoint_returns_answer_and_sources(tmp_path):
     from fastapi.testclient import TestClient
 
     import api as api_mod
+    from retrieval_service import RetrievalGroup
 
     with (
         patch.object(api_mod, "answer_question", return_value="Do X. [Deploy]"),
         patch.object(
             api_mod,
-            "retrieve_passages",
+            "retrieve_for_question",
             return_value=[
-                {"doc_id": "d1", "title": "Deploy", "source": "m.md", "text": "t"}
+                RetrievalGroup(
+                    "How to deploy?",
+                    [{"doc_id": "d1", "title": "Deploy", "source": "m.md", "text": "t"}],
+                )
             ],
         ),
     ):
@@ -68,7 +72,7 @@ def test_answer_question_llamacpp_uses_chat_completions(monkeypatch):
         MagicMock(message=MagicMock(content="grounded"))
     ]
     with (
-        patch.object(rag_agent, "retrieve_passages", return_value=[]),
+        patch.object(rag_agent, "retrieve_for_question", return_value=[]),
         patch.object(rag_agent, "OpenAI") as m_openai,
         patch.object(rag_agent, "create_rag_agent") as m_agent,
     ):
@@ -101,7 +105,7 @@ def test_answer_question_openrouter_uses_agent(monkeypatch):
     with patch.object(rag_agent, "create_rag_agent", return_value=fake_agent):
         import asyncio
 
-        out = asyncio.run(rag_agent.answer_question("q?", ["g"], passages=[]))
+        out = asyncio.run(rag_agent.answer_question("q?", ["g"], groups=[]))
         assert out == "agent answer"
 
 
@@ -113,7 +117,7 @@ def test_search_endpoint_enforces_groups(tmp_path):
 
     import api as api_mod
 
-    with patch.object(api_mod, "retrieve_passages", return_value=[]) as m:
+    with patch.object(api_mod, "retrieve_for_question", return_value=[]) as m:
         c = TestClient(api_mod.app)
         r = c.get("/search", params={"query": "x", "groups": "a,b"})
         assert r.status_code == 200

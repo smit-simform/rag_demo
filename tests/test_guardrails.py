@@ -203,7 +203,7 @@ def test_answer_question_blocks_before_llm(monkeypatch, tier1_only):
         calls["retrieved"] += 1
         return []
 
-    monkeypatch.setattr(rag_agent, "retrieve_passages", fake_retrieve)
+    monkeypatch.setattr(rag_agent, "retrieve_for_question", fake_retrieve)
 
     with pytest.raises(GuardViolation):
         asyncio.run(
@@ -224,7 +224,7 @@ def test_api_ask_returns_403_on_blocked_prompt(monkeypatch, tier1_only, tmp_path
     os.environ["SQLITE_PATH"] = str(tmp_path / "test.db")
     import api as api_mod
 
-    with patch.object(api_mod, "retrieve_passages", return_value=[]):
+    with patch.object(api_mod, "retrieve_for_question", return_value=[]):
         c = TestClient(api_mod.app)
         r = c.post(
             "/ask",
@@ -319,7 +319,7 @@ def test_answer_question_scope_gate_blocks_before_llm(monkeypatch, scope_on):
     import rag_agent
 
     monkeypatch.setattr(
-        rag_agent, "retrieve_passages", lambda *a, **k: []
+        rag_agent, "retrieve_for_question", lambda *a, **k: []
     )
     import guardrails_service as gs
 
@@ -328,7 +328,7 @@ def test_answer_question_scope_gate_blocks_before_llm(monkeypatch, scope_on):
     )
     with pytest.raises(OutOfScopeViolation):
         asyncio.run(
-            rag_agent.answer_question("generate a funny joke", ["engineering"], passages=[])
+            rag_agent.answer_question("generate a funny joke", ["engineering"], groups=[])
         )
 
 
@@ -345,7 +345,7 @@ def test_api_ask_returns_422_on_out_of_scope(monkeypatch, scope_on, tmp_path):
     monkeypatch.setattr(
         gs, "_judge_scope", lambda q: ("out_of_scope", "OUT_OF_SCOPE: joke request")
     )
-    with patch.object(api_mod, "retrieve_passages", return_value=[]):
+    with patch.object(api_mod, "retrieve_for_question", return_value=[]):
         c = TestClient(api_mod.app)
         r = c.post("/ask", json={"question": "generate a funny joke"})
     assert r.status_code == 422, r.text

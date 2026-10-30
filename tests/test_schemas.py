@@ -33,7 +33,7 @@ def test_search_limit_bounds(tmp_path):
     import api as api_mod
 
     c = TestClient(api_mod.app)
-    with patch.object(api_mod, "retrieve_passages", return_value=[]):
+    with patch.object(api_mod, "retrieve_for_question", return_value=[]):
         assert c.get("/search", params={"query": "x", "limit": 100}).status_code == 422
         assert c.get("/search", params={"query": "x", "limit": 3}).status_code == 200
 
@@ -45,21 +45,28 @@ def test_ask_response_shape_enforced(tmp_path):
     from unittest.mock import patch
     import api as api_mod
 
+    from retrieval_service import RetrievalGroup
+
     with (
         patch.object(api_mod, "answer_question", return_value="ans"),
         patch.object(
             api_mod,
-            "retrieve_passages",
+            "retrieve_for_question",
             return_value=[
-                {
-                    "doc_id": "d",
-                    "title": "T",
-                    "source": "s",
-                    "text": "t",
-                    "chunk_id": "d:0",
-                    "chunk_index": 0,
-                    "score": 0.5,
-                }
+                RetrievalGroup(
+                    "q?",
+                    [
+                        {
+                            "doc_id": "d",
+                            "title": "T",
+                            "source": "s",
+                            "text": "t",
+                            "chunk_id": "d:0",
+                            "chunk_index": 0,
+                            "score": 0.5,
+                        }
+                    ],
+                )
             ],
         ),
     ):

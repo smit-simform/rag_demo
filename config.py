@@ -44,6 +44,14 @@ PAYLOAD_DOC_FIELD = config("PAYLOAD_DOC_FIELD", default="doc_id")
 CHUNK_SIZE = config("CHUNK_SIZE", default=1000, cast=int)
 CHUNK_OVERLAP = config("CHUNK_OVERLAP", default=150, cast=int)
 TOP_K = config("TOP_K", default=5, cast=int)
+RETRIEVAL_SCORE_THRESHOLD = config("RETRIEVAL_SCORE_THRESHOLD", default=0.4, cast=float)
+
+# Query decomposition: the LLM (LLM_* connection) splits a multi-part question
+# into standalone sub-queries, each retrieved separately. Fails open to the
+# original question.
+QUERY_DECOMPOSITION_ENABLED = config("QUERY_DECOMPOSITION_ENABLED", default=False, cast=bool)
+QUERY_DECOMPOSITION_MAX = config("QUERY_DECOMPOSITION_MAX", default=3, cast=int)
+QUERY_DECOMPOSITION_TIMEOUT = config("QUERY_DECOMPOSITION_TIMEOUT", default=10.0, cast=float)
 
 # Ingestion defaults
 DEFAULT_ACL_GROUPS = config("DEFAULT_ACL_GROUPS", default="engineering", cast=Csv())
