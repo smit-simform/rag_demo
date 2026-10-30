@@ -28,6 +28,8 @@ services:
       - "${PHOENIX_OTLP_GRPC_PORT:-4317}:4317"  # OTLP gRPC (LGTM stays on host 4319/4320)
     environment:
       PHOENIX_WORKING_DIR: /phoenix/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # reach llama.cpp on the host
     volumes:
       - phoenix_data:/phoenix/data
     healthcheck:

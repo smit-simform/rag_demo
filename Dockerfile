@@ -7,6 +7,9 @@ ENV APP_PORT=${APP_PORT} \
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 COPY requirements.txt .
 RUN uv pip install --system --no-cache -r requirements.txt
+# eMudhra emSign CA incident: pip < 26.2.2 trusts its vendored certifi bundle,
+# and certifi < 2026.10.19 still includes the compromised root.
+RUN uv pip install --system --no-cache "pip>=26.2.2" "certifi>=2026.10.19"
 
 # Guardrails Tier 2: pre-download Prompt Guard 2 ONNX weights as its own layer
 # so app rebuilds don't re-fetch (~72MB). Override at build time:
