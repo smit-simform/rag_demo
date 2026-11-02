@@ -2,6 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
+from query_planner import Plan
 from tests.constants import TEST_EMBED_DIM
 
 
@@ -116,7 +117,9 @@ def _decompose(monkeypatch, retrieval_service, sub_queries, responses, limit):
     fake_client = MagicMock()
     fake_client.query_batch_points.return_value = responses
     with (
-        patch.object(retrieval_service, "plan_queries", return_value=sub_queries),
+        patch.object(
+            retrieval_service, "plan_question", return_value=Plan(sub_queries)
+        ),
         patch.object(
             retrieval_service,
             "embed_texts",
@@ -193,7 +196,7 @@ def test_single_sub_query_delegates_to_retrieve_passages(monkeypatch):
 
     monkeypatch.setattr(config, "QUERY_DECOMPOSITION_ENABLED", True)
     with (
-        patch.object(retrieval_service, "plan_queries", return_value=["q"]),
+        patch.object(retrieval_service, "plan_question", return_value=Plan(["q"])),
         patch.object(
             retrieval_service, "retrieve_passages", return_value=[{"chunk_id": "x"}]
         ) as m_single,
@@ -209,11 +212,24 @@ def test_decomposition_disabled_skips_planner(monkeypatch):
 
     monkeypatch.setattr(config, "QUERY_DECOMPOSITION_ENABLED", False)
     with (
-        patch.object(retrieval_service, "plan_queries") as m_plan,
+        patch.object(retrieval_service, "plan_question") as m_plan,
         patch.object(retrieval_service, "retrieve_passages", return_value=[]),
     ):
         groups = retrieval_service.retrieve_for_question("q", ["engineering"])
     assert groups == [retrieval_service.RetrievalGroup("q", [])]
+    m_plan.assert_not_called()
+
+
+def test_provided_queries_skip_planner(monkeypatch):
+    import config
+    import retrieval_service
+
+    monkeypatch.setattr(config, "QUERY_DECOMPOSITION_ENABLED", True)
+    with (
+        patch.object(retrieval_service, "plan_question") as m_plan,
+        patch.object(retrieval_service, "retrieve_passages", return_value=[]),
+    ):
+        retrieval_service.retrieve_for_question("q", ["engineering"], queries=["q"])
     m_plan.assert_not_called()
 
 

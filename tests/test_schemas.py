@@ -73,4 +73,11 @@ def test_ask_response_shape_enforced(tmp_path):
         c = TestClient(api_mod.app)
         body = c.post("/ask", json={"question": "q?"}).json()
         assert set(body) == {"answer", "sources"}
-        assert set(body["sources"][0]) == {"doc_id", "title", "source"}
+        assert set(body["sources"][0]) == {
+            "doc_id",
+            "title",
+            "source",
+            "chunk_id",
+            "chunk_index",
+        }
+        assert body["sources"][0]["chunk_id"] == "d:0"

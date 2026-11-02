@@ -20,6 +20,6 @@ ARG GUARD_ONNX_FILE=model.quant.onnx
 RUN python -c "from huggingface_hub import snapshot_download; \
 snapshot_download('${GUARD_ONNX_MODEL_ID}', allow_patterns=['${GUARD_ONNX_FILE}', 'config.json', 'tokenizer.json', 'tokenizer_config.json', 'special_tokens_map.json'])"
 
-COPY config.py chunking.py embeddings.py ingest_service.py retrieval_service.py query_planner.py rag_agent.py guardrails_service.py schemas.py telemetry.py api.py ./
+COPY config.py chunking.py embeddings.py ingest_service.py retrieval_service.py llm_client.py query_planner.py rag_agent.py guardrails_service.py schemas.py telemetry.py api.py ./
 EXPOSE ${APP_PORT}
 CMD ["sh", "-c", "uvicorn api:app --host 0.0.0.0 --port ${APP_PORT:-8000}"]

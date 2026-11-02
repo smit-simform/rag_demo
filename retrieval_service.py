@@ -9,7 +9,7 @@ from qdrant_client import QdrantClient, models
 import config
 from embeddings import embed_query, embed_texts
 from ingest_service import get_qdrant
-from query_planner import plan_queries
+from query_planner import Plan, plan_question
 from schemas import Passage
 from telemetry import tracer
 
@@ -81,14 +81,25 @@ def _chunk_key(passage: dict) -> str:
     return passage["chunk_id"] or f"{passage['doc_id']}:{passage['chunk_index']}"
 
 
+def make_plan(question: str) -> Plan:
+    """Plan the question when decomposition is on, else a single-query plan."""
+    if config.QUERY_DECOMPOSITION_ENABLED:
+        return plan_question(question)
+    return Plan([question])
+
+
 @tracer.chain
 def retrieve_for_question(
     question: str,
     authorized_groups: list[str],
     limit: int | None = None,
     client: QdrantClient | None = None,
+    queries: list[str] | None = None,
 ) -> list[RetrievalGroup]:
     """Decompose the question, search each sub-query, merge for coverage.
+
+    `queries` are sub-queries already planned by the caller (so the planner
+    call is not repeated); when omitted the question is planned here.
 
     One sub-query (simple question, decomposition off, or planner failure)
     is exactly retrieve_passages. Otherwise all sub-queries go to Qdrant in
@@ -98,9 +109,8 @@ def retrieve_for_question(
     """
     if not authorized_groups:
         return []
-    queries = (
-        plan_queries(question) if config.QUERY_DECOMPOSITION_ENABLED else [question]
-    )
+    if queries is None:
+        queries = make_plan(question).queries
     if len(queries) < 2:
         return [
             RetrievalGroup(

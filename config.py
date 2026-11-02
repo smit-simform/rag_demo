@@ -1,26 +1,22 @@
-"""Central config via python-decouple. Switch llama.cpp <-> OpenRouter by .env only."""
+"""Central config via python-decouple. Endpoints are switched by .env only."""
 
 from typing import Literal
 
 from decouple import Csv, config
 
-# Fixed-set env values are annotated with Literal so the `== "openrouter"` /
-# `== "block"` comparisons elsewhere type-check and stay discoverable. Runtime
+# Fixed-set env values are annotated with Literal so the `== "block"`
+# comparisons elsewhere type-check and stay discoverable. Runtime
 # values are NOT validated here (they come from .env); the literals document
 # the accepted sets.
-Provider = Literal["llamacpp", "openrouter"]
 FailMode = Literal["block", "allow"]
 QdrantDistance = Literal["COSINE", "EUCLID", "DOT", "MANHATTAN"]
 
-# LLM chat (query side; ingestion doesn't call it, but kept OpenRouter-ready)
-LLM_PROVIDER: Provider = config("LLM_PROVIDER", default="llamacpp")
+# LLM chat (query side): any OpenAI-compatible endpoint
 LLM_BASE_URL = config("LLM_BASE_URL", default="http://localhost:8080/v1")
 LLM_API_KEY = config("LLM_API_KEY", default="not-needed")
 LLM_MODEL = config("LLM_MODEL", default="local-model")
 LLM_TEMPERATURE = config("LLM_TEMPERATURE", default=0.0, cast=float)
 LLM_MAX_TOKENS = config("LLM_MAX_TOKENS", default=50000, cast=int)
-OPENROUTER_REFERER = config("OPENROUTER_REFERER", default="")
-OPENROUTER_TITLE = config("OPENROUTER_TITLE", default="")
 
 # Embeddings: llama.cpp embedding server, OpenAI-compatible /v1/embeddings.
 # Assumes `llama-server -m nomic-embed-text-v1.5.f32.gguf --embedding`
@@ -64,14 +60,17 @@ SUPPORTED_EXTENSIONS = config(
 # Tier 2: Llama Prompt Guard 2 22M ONNX classifier (CPU, ~2ms)
 # Tier 3: LLM-as-judge tiebreaker on a STANDALONE connection (see GUARD_JUDGE_*).
 # The judge connection intentionally has NO fallback to LLM_* so the judge
-# model/provider can change without touching the RAG config, and vice versa.
+# model/endpoint can change without touching the RAG config, and vice versa.
 GUARDRAILS_ENABLED = config("GUARDRAILS_ENABLED", default=True, cast=bool)
 GUARD_TIER1_ENABLED = config("GUARD_TIER1_ENABLED", default=True, cast=bool)
 GUARD_TIER2_ENABLED = config("GUARD_TIER2_ENABLED", default=True, cast=bool)
 GUARD_TIER3_ENABLED = config("GUARD_TIER3_ENABLED", default=True, cast=bool)
+# Screen every retrieved chunk before it enters the LLM context (indirect
+# injection). Off = faster (no per-chunk ladder/judge) but poisoned documents
+# are no longer caught; question checks and the scope gate are unaffected.
+GUARD_PASSAGES_ENABLED = config("GUARD_PASSAGES_ENABLED", default=True, cast=bool)
 
 # Tier 3 judge connection — explicit, independent of LLM_* above.
-GUARD_JUDGE_PROVIDER: Provider = config("GUARD_JUDGE_PROVIDER", default="llamacpp")
 GUARD_JUDGE_BASE_URL = config("GUARD_JUDGE_BASE_URL", default="http://localhost:8080/v1")
 GUARD_JUDGE_API_KEY = config("GUARD_JUDGE_API_KEY", default="not-needed")
 GUARD_JUDGE_MODEL = config("GUARD_JUDGE_MODEL", default="local-model")

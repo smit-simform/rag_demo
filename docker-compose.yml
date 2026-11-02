@@ -59,6 +59,9 @@ services:
         condition: service_healthy
       phoenix:
         condition: service_healthy
+    # py-spy profiling: `docker compose exec app py-spy ...` needs ptrace.
+    cap_add:
+      - SYS_PTRACE
     extra_hosts:
       - "host.docker.internal:host-gateway"
     command: uvicorn api:app --host 0.0.0.0 --port ${APP_PORT:-8000}

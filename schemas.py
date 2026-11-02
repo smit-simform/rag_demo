@@ -87,15 +87,20 @@ class Passage(StrictModel):
 
 
 class QueryPlan(StrictModel):
-    """Structured output of the query-decomposition LLM call."""
+    """Structured output of the query-planner LLM call: the sub-queries plus
+    the scope verdict, so one call replaces the separate scope judge."""
 
     sub_queries: list[str]
+    in_scope: bool
+    scope_reason: str
 
 
 class Source(StrictModel):
     doc_id: str = ""
     title: str = "Unknown"
     source: str = ""
+    chunk_id: str = ""
+    chunk_index: int = 0
 
 
 class HealthResponse(StrictModel):

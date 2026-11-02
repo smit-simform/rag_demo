@@ -1,5 +1,6 @@
 """FastAPI ingestion + retrieval service. LLM server stays on host; only Qdrant + app in compose."""
 
+import asyncio
 import json
 import tempfile
 from contextlib import asynccontextmanager
@@ -9,7 +10,12 @@ from typing import Annotated
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 
 import config
-from guardrails_service import GuardViolation, OutOfScopeViolation, check_text
+from guardrails_service import (
+    GuardViolation,
+    OutOfScopeViolation,
+    check_scope,
+    check_text,
+)
 from ingest_service import (
     delete_document,
     extract_text,
@@ -17,8 +23,9 @@ from ingest_service import (
     init_db,
     list_documents,
 )
+from query_planner import Plan
 from rag_agent import answer_question
-from retrieval_service import flatten, retrieve_for_question
+from retrieval_service import flatten, make_plan, retrieve_for_question
 from schemas import (
     AskRequest,
     AskResponse,
@@ -145,6 +152,17 @@ def search(
     return [Passage(**h) for h in hits]
 
 
+async def _scope_gate(question: str, plan: Plan) -> None:
+    """Enforce the scope gate: the planner's verdict when it has one, else the
+    standalone judge. Raises OutOfScopeViolation."""
+    if not (config.GUARDRAILS_ENABLED and config.SCOPE_CHECK_ENABLED):
+        return
+    if plan.scope == "out_of_scope":
+        raise OutOfScopeViolation(plan.reason or "no reason given")
+    if plan.scope is None:
+        await asyncio.to_thread(check_scope, question)
+
+
 @app.post("/ask", response_model=AskResponse)
 @tracer.chain
 async def ask(req: AskRequest):
@@ -157,9 +175,25 @@ async def ask(req: AskRequest):
         check_text(req.question, label="question")
     except GuardViolation as e:
         raise HTTPException(403, f"blocked by guardrails: {e.verdict.reason}")
-    groups = retrieve_for_question(req.question, authorized_groups=authorized_groups)
+    # Planning also classifies scope (one LLM call). Without a planner verdict
+    # the standalone scope judge runs in a thread, overlapping retrieval.
+    plan = await asyncio.to_thread(make_plan, req.question)
     try:
-        answer = await answer_question(req.question, authorized_groups, groups=groups)
+        _, groups = await asyncio.gather(
+            _scope_gate(req.question, plan),
+            asyncio.to_thread(
+                retrieve_for_question,
+                req.question,
+                authorized_groups=authorized_groups,
+                queries=plan.queries,
+            ),
+        )
+    except OutOfScopeViolation as e:
+        raise HTTPException(422, str(e))
+    try:
+        answer = await answer_question(
+            req.question, authorized_groups, groups=groups, scope_verified=True
+        )
     except GuardViolation as e:
         # Raised by check_passages() (poisoned chunk) or the question re-check.
         raise HTTPException(403, f"blocked by guardrails: {e.verdict.reason}")
@@ -171,7 +205,13 @@ async def ask(req: AskRequest):
     return AskResponse(
         answer=answer,
         sources=[
-            Source(doc_id=p["doc_id"], title=p["title"], source=p["source"])
+            Source(
+                doc_id=p["doc_id"],
+                title=p["title"],
+                source=p["source"],
+                chunk_id=p["chunk_id"],
+                chunk_index=p["chunk_index"],
+            )
             for p in flatten(groups)
         ],
     )

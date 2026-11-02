@@ -1,28 +1,6 @@
-"""Agent factory + ask/search API tests — all external calls mocked."""
+"""Answer + ask/search API tests — all external calls mocked."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
-
-from tests.constants import TEST_LLM_BASE_URL
-
-
-def test_chat_client_uses_configured_endpoint(monkeypatch):
-    monkeypatch.setenv("LLM_BASE_URL", "https://openrouter.ai/api/v1")
-    monkeypatch.setenv("LLM_API_KEY", "sk-or-test")
-    monkeypatch.setenv("LLM_MODEL", "some-model")
-    import importlib
-
-    import config as cfg
-
-    importlib.reload(cfg)
-    import rag_agent
-
-    importlib.reload(rag_agent)
-    with patch.object(rag_agent, "OpenAIChatClient") as m_client:
-        rag_agent.get_chat_client()
-        _, kwargs = m_client.call_args
-        assert kwargs["base_url"] == "https://openrouter.ai/api/v1"
-        assert kwargs["api_key"] == "sk-or-test"
-        assert kwargs["model"] == "some-model"
+from unittest.mock import MagicMock, patch
 
 
 def test_ask_endpoint_returns_answer_and_sources(tmp_path):
@@ -42,7 +20,16 @@ def test_ask_endpoint_returns_answer_and_sources(tmp_path):
             return_value=[
                 RetrievalGroup(
                     "How to deploy?",
-                    [{"doc_id": "d1", "title": "Deploy", "source": "m.md", "text": "t"}],
+                    [
+                        {
+                            "doc_id": "d1",
+                            "title": "Deploy",
+                            "source": "m.md",
+                            "text": "t",
+                            "chunk_id": "d1:2",
+                            "chunk_index": 2,
+                        }
+                    ],
                 )
             ],
         ),
@@ -53,10 +40,11 @@ def test_ask_endpoint_returns_answer_and_sources(tmp_path):
         body = r.json()
         assert body.get("answer")
         assert body["sources"][0]["title"] == "Deploy"
+        assert body["sources"][0]["chunk_id"] == "d1:2"
+        assert body["sources"][0]["chunk_index"] == 2
 
 
-def test_answer_question_llamacpp_uses_chat_completions(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "llamacpp")
+def test_answer_question_uses_chat_completions(monkeypatch):
     import importlib
 
     import config as cfg
@@ -73,40 +61,18 @@ def test_answer_question_llamacpp_uses_chat_completions(monkeypatch):
     ]
     with (
         patch.object(rag_agent, "retrieve_for_question", return_value=[]),
-        patch.object(rag_agent, "OpenAI") as m_openai,
-        patch.object(rag_agent, "create_rag_agent") as m_agent,
+        patch.object(rag_agent, "get_openai_client") as m_openai,
     ):
         m_openai.return_value.chat.completions.create.return_value = fake_resp
         import asyncio
 
         out = asyncio.run(rag_agent.answer_question("q?", ["g"]))
         assert out == "grounded"
-        _, kwargs = m_openai.call_args
-        assert kwargs["base_url"] == cfg.LLM_BASE_URL
+        assert m_openai.call_args.args[0] == cfg.LLM_BASE_URL
         create_kwargs = (
             m_openai.return_value.chat.completions.create.call_args.kwargs
         )
         assert create_kwargs["model"] == cfg.LLM_MODEL
-        m_agent.assert_not_called()
-
-
-def test_answer_question_openrouter_uses_agent(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "openrouter")
-    import importlib
-
-    import config as cfg
-
-    importlib.reload(cfg)
-    import rag_agent
-
-    importlib.reload(rag_agent)
-    fake_agent = MagicMock()
-    fake_agent.run = AsyncMock(return_value=MagicMock(text="agent answer"))
-    with patch.object(rag_agent, "create_rag_agent", return_value=fake_agent):
-        import asyncio
-
-        out = asyncio.run(rag_agent.answer_question("q?", ["g"], groups=[]))
-        assert out == "agent answer"
 
 
 def test_search_endpoint_enforces_groups(tmp_path):
@@ -123,3 +89,71 @@ def test_search_endpoint_enforces_groups(tmp_path):
         assert r.status_code == 200
         _, kwargs = m.call_args
         assert kwargs["authorized_groups"] == ["a", "b"]
+
+
+def _ask(monkeypatch, tmp_path, plan, scope_judge=None):
+    """POST /ask with the planner, retrieval and answer mocked; returns
+    (response, retrieve mock, answer mock, standalone-scope-judge mock)."""
+    import os
+
+    import config
+
+    os.environ["SQLITE_PATH"] = str(tmp_path / "test.db")
+    monkeypatch.setattr(config, "GUARDRAILS_ENABLED", True)
+    monkeypatch.setattr(config, "SCOPE_CHECK_ENABLED", True)
+    from fastapi.testclient import TestClient
+
+    import api as api_mod
+    from retrieval_service import RetrievalGroup
+
+    group = RetrievalGroup("q", [])
+    with (
+        patch.object(api_mod, "check_text"),
+        patch.object(api_mod, "make_plan", return_value=plan),
+        patch.object(api_mod, "check_scope", scope_judge or MagicMock()) as m_scope,
+        patch.object(api_mod, "retrieve_for_question", return_value=[group]) as m_ret,
+        patch.object(api_mod, "answer_question", return_value="a") as m_ans,
+    ):
+        r = TestClient(api_mod.app).post("/ask", json={"question": "q"})
+    return r, m_ret, m_ans, m_scope
+
+
+def test_ask_planner_out_of_scope_returns_422_without_answer(monkeypatch, tmp_path):
+    from query_planner import Plan
+
+    r, _, m_ans, m_scope = _ask(
+        monkeypatch, tmp_path, Plan(["q"], "out_of_scope", "joke request")
+    )
+    assert r.status_code == 422
+    assert "joke request" in r.json()["detail"]
+    m_ans.assert_not_called()
+    m_scope.assert_not_called()
+
+
+def test_ask_planner_in_scope_skips_standalone_judge(monkeypatch, tmp_path):
+    from query_planner import Plan
+
+    r, m_ret, m_ans, m_scope = _ask(monkeypatch, tmp_path, Plan(["q"], "in_scope"))
+    assert r.status_code == 200
+    m_scope.assert_not_called()
+    assert m_ret.call_args.kwargs["queries"] == ["q"]
+    assert m_ans.call_args.kwargs["scope_verified"] is True
+
+
+def test_ask_without_plan_verdict_runs_standalone_judge(monkeypatch, tmp_path):
+    from query_planner import Plan
+
+    r, _, m_ans, m_scope = _ask(monkeypatch, tmp_path, Plan(["q"]))
+    assert r.status_code == 200
+    m_scope.assert_called_once_with("q")
+    m_ans.assert_called_once()
+
+
+def test_ask_standalone_judge_out_of_scope_returns_422(monkeypatch, tmp_path):
+    from guardrails_service import OutOfScopeViolation
+    from query_planner import Plan
+
+    judge = MagicMock(side_effect=OutOfScopeViolation("general knowledge"))
+    r, _, m_ans, _ = _ask(monkeypatch, tmp_path, Plan(["q"]), scope_judge=judge)
+    assert r.status_code == 422
+    m_ans.assert_not_called()

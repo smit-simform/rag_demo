@@ -1,4 +1,4 @@
-"""Config tests — python-decouple based, OpenRouter-ready switch by env only."""
+"""Config tests — python-decouple based, endpoint switch by env only."""
 
 from tests.constants import EXPECTED_DEFAULTS
 
@@ -44,12 +44,12 @@ def test_config_defaults_for_local_llamacpp(monkeypatch):
     assert cfg.APP_PORT == EXPECTED_DEFAULTS["APP_PORT"]
     assert cfg.QUERY_DECOMPOSITION_ENABLED is False
     assert cfg.QUERY_DECOMPOSITION_MAX == 3
+    assert cfg.GUARD_PASSAGES_ENABLED is True
 
 
 def test_config_openrouter_override(monkeypatch):
     from tests.constants import TEST_OPENROUTER_URL
 
-    monkeypatch.setenv("LLM_PROVIDER", "openrouter")
     monkeypatch.setenv("LLM_BASE_URL", TEST_OPENROUTER_URL)
     monkeypatch.setenv("LLM_API_KEY", "sk-or-test")
     monkeypatch.setenv("LLM_MODEL", "meta-llama/llama-3.1-8b-instruct")
