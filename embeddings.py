@@ -10,6 +10,9 @@ import httpx
 
 import config
 
+# One pooled client: reuses keep-alive connections across embedding calls.
+_client = httpx.Client(limits=httpx.Limits(max_keepalive_connections=20))
+
 
 def embed_texts(
     texts: list[str],
@@ -21,7 +24,7 @@ def embed_texts(
     model = model or config.EMBED_MODEL
     timeout = timeout if timeout is not None else config.EMBED_TIMEOUT
     base = base_url.rstrip("/")
-    resp = httpx.post(
+    resp = _client.post(
         f"{base}/embeddings",
         json={"model": model, "input": texts},
         timeout=timeout,

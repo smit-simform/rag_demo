@@ -16,7 +16,12 @@ LLM_BASE_URL = config("LLM_BASE_URL", default="http://localhost:8080/v1")
 LLM_API_KEY = config("LLM_API_KEY", default="not-needed")
 LLM_MODEL = config("LLM_MODEL", default="local-model")
 LLM_TEMPERATURE = config("LLM_TEMPERATURE", default=0.0, cast=float)
-LLM_MAX_TOKENS = config("LLM_MAX_TOKENS", default=50000, cast=int)
+LLM_MAX_TOKENS = config("LLM_MAX_TOKENS", default=10000, cast=int)
+LLM_TIMEOUT = config("LLM_TIMEOUT", default=60.0, cast=float)
+# Max concurrent requests per endpoint, shared by the RAG, planner and judge
+# calls. Match what the server can serve at once (llama.cpp: CPU-bound, so
+# more than ~2 only slows each request; hosted APIs: your rate limit).
+LLM_MAX_CONCURRENCY = config("LLM_MAX_CONCURRENCY", default=2, cast=int)
 
 # Embeddings: llama.cpp embedding server, OpenAI-compatible /v1/embeddings.
 # Assumes `llama-server -m nomic-embed-text-v1.5.f32.gguf --embedding`
@@ -75,7 +80,7 @@ GUARD_JUDGE_BASE_URL = config("GUARD_JUDGE_BASE_URL", default="http://localhost:
 GUARD_JUDGE_API_KEY = config("GUARD_JUDGE_API_KEY", default="not-needed")
 GUARD_JUDGE_MODEL = config("GUARD_JUDGE_MODEL", default="local-model")
 GUARD_JUDGE_TEMPERATURE = config("GUARD_JUDGE_TEMPERATURE", default=0.0, cast=float)
-GUARD_JUDGE_MAX_TOKENS = config("GUARD_JUDGE_MAX_TOKENS", default=50000, cast=int)
+GUARD_JUDGE_MAX_TOKENS = config("GUARD_JUDGE_MAX_TOKENS", default=10000, cast=int)
 GUARD_JUDGE_TIMEOUT = config("GUARD_JUDGE_TIMEOUT", default=30.0, cast=float)
 
 # Tier 2 confidence gray band on P(malicious): below MIN -> allow, above MAX ->

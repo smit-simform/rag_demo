@@ -13,7 +13,7 @@ from typing import Literal
 
 import config
 from guardrails_service import SCOPE_RULES, GuardViolation, check_text
-from llm_client import get_openai_client
+from llm_client import get_openai_client, llm_slot
 from schemas import QueryPlan
 from telemetry import tracer
 
@@ -61,23 +61,24 @@ def plan_question(question: str) -> Plan:
         client = get_openai_client(
             config.LLM_BASE_URL, config.LLM_API_KEY, config.QUERY_DECOMPOSITION_TIMEOUT
         )
-        resp = client.chat.completions.create(
-            model=config.LLM_MODEL,
-            messages=[
-                {"role": "system", "content": _PLANNER_SYSTEM.format(n=max_n)},
-                {"role": "user", "content": question},
-            ],
-            temperature=config.LLM_TEMPERATURE,
-            max_tokens=512,
-            response_format={
-                "type": "json_schema",
-                "json_schema": {
-                    "name": "query_plan",
-                    "strict": True,
-                    "schema": QueryPlan.model_json_schema(),
+        with llm_slot(config.LLM_BASE_URL):
+            resp = client.chat.completions.create(
+                model=config.LLM_MODEL,
+                messages=[
+                    {"role": "system", "content": _PLANNER_SYSTEM.format(n=max_n)},
+                    {"role": "user", "content": question},
+                ],
+                temperature=config.LLM_TEMPERATURE,
+                max_tokens=config.LLM_MAX_TOKENS,
+                response_format={
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": "query_plan",
+                        "strict": True,
+                        "schema": QueryPlan.model_json_schema(),
+                    },
                 },
-            },
-        )
+            )
         plan = QueryPlan.model_validate_json(resp.choices[0].message.content or "")
     except Exception as e:  # noqa: BLE001 - fail open: planning is an optimisation
         logger.warning("query planning failed, using original question: %s", e)

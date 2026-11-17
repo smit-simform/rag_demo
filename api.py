@@ -170,9 +170,9 @@ async def ask(req: AskRequest):
     authorized_groups = req.authorized_groups or list(config.DEFAULT_ACL_GROUPS)
     # Fail fast BEFORE retrieval/LLM: run the prompt-injection ladder on the
     # question at the edge. answer_question() re-checks as the authoritative
-    # boundary for non-API callers.
+    # boundary for non-API callers unless told the question was already checked.
     try:
-        check_text(req.question, label="question")
+        await asyncio.to_thread(check_text, req.question, label="question")
     except GuardViolation as e:
         raise HTTPException(403, f"blocked by guardrails: {e.verdict.reason}")
     # Planning also classifies scope (one LLM call). Without a planner verdict
@@ -192,7 +192,11 @@ async def ask(req: AskRequest):
         raise HTTPException(422, str(e))
     try:
         answer = await answer_question(
-            req.question, authorized_groups, groups=groups, scope_verified=True
+            req.question,
+            authorized_groups,
+            groups=groups,
+            scope_verified=True,
+            question_checked=True,
         )
     except GuardViolation as e:
         # Raised by check_passages() (poisoned chunk) or the question re-check.

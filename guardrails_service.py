@@ -22,15 +22,17 @@ check_passages() (retrieved chunks — the indirect-injection surface) before
 anything reaches the LLM. Both raise GuardViolation, which api.py maps to 403.
 """
 
+import contextvars
 import json
 import logging
 import re
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Literal
 
 import config
-from llm_client import get_openai_client
+from llm_client import get_openai_client, llm_slot
 from telemetry import tracer
 
 logger = logging.getLogger("guardrails")
@@ -294,18 +296,19 @@ def _judge_call(system_prompt: str, text: str) -> str:
         config.GUARD_JUDGE_TIMEOUT,
     )
     clipped = text if len(text) <= 4000 else text[:4000] + "\n...[clipped]"
-    resp = client.chat.completions.create(
-        model=config.GUARD_JUDGE_MODEL,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {
-                "role": "user",
-                "content": f"Classify this message:\n\n<message>\n{clipped}\n</message>",
-            },
-        ],
-        temperature=config.GUARD_JUDGE_TEMPERATURE,
-        max_tokens=config.GUARD_JUDGE_MAX_TOKENS,
-    )
+    with llm_slot(config.GUARD_JUDGE_BASE_URL):
+        resp = client.chat.completions.create(
+            model=config.GUARD_JUDGE_MODEL,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {
+                    "role": "user",
+                    "content": f"Classify this message:\n\n<message>\n{clipped}\n</message>",
+                },
+            ],
+            temperature=config.GUARD_JUDGE_TEMPERATURE,
+            max_tokens=config.GUARD_JUDGE_MAX_TOKENS,
+        )
     return (resp.choices[0].message.content or "").strip()
 
 
@@ -461,15 +464,37 @@ def check_passages(passages: list[dict]) -> GuardVerdict:
     if not config.GUARD_PASSAGES_ENABLED:
         return GuardVerdict(True, "disabled", None, (), "GUARD_PASSAGES_ENABLED=false")
     last = GuardVerdict(True, "disabled", None, (), "no passages")
-    for i, p in enumerate(passages or []):
-        text = p.get("text") or ""
-        if not text.strip():
-            continue
-        title = p.get("title") or p.get("doc_id") or f"passage[{i}]"
+    items = [
+        (
+            p.get("title") or p.get("doc_id") or f"passage[{i}]",
+            p.get("text") or "",
+        )
+        for i, p in enumerate(passages or [])
+    ]
+    items = [(title, text) for title, text in items if text.strip()]
+    if not items:
+        return last
+
+    def _check(item: tuple[str, str]) -> GuardVerdict | GuardViolation:
+        title, text = item
         try:
-            last = check_text(text, label=f"passage '{title}'")
+            return check_text(text, label=f"passage '{title}'")
         except GuardViolation as exc:
-            v = exc.verdict
+            return exc
+
+    # Chunks are screened concurrently (ONNX and judge calls release the GIL
+    # or wait on I/O), each in a copy of the caller context so tracing spans
+    # stay attached; results are read in order so the first block reported
+    # is the same as with a sequential scan.
+    with ThreadPoolExecutor(max_workers=min(len(items), 8)) as pool:
+        futures = [
+            pool.submit(contextvars.copy_context().run, _check, item)
+            for item in items
+        ]
+        results = [f.result() for f in futures]
+    for (title, _), result in zip(items, results):
+        if isinstance(result, GuardViolation):
+            v = result.verdict
             raise GuardViolation(
                 GuardVerdict(
                     False,
@@ -479,6 +504,7 @@ def check_passages(passages: list[dict]) -> GuardVerdict:
                     f"retrieved chunk '{title}': {v.reason}",
                 )
             ) from None
+        last = result
     return last
 
 

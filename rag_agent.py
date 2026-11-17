@@ -5,9 +5,11 @@ backend (local llama.cpp, OpenRouter, ...). Retrieved passages are placed in the
 prompt and answered with a single `/chat/completions` call.
 """
 
+import asyncio
+
 import config
 from guardrails_service import check_passages, check_scope, check_text
-from llm_client import get_openai_client
+from llm_client import get_openai_client, llm_slot
 from retrieval_service import (
     RetrievalGroup,
     flatten,
@@ -39,13 +41,16 @@ SYSTEM_PROMPT = (
 
 @tracer.chain
 def _chat_completion(messages: list[dict]) -> str:
-    client = get_openai_client(config.LLM_BASE_URL, config.LLM_API_KEY, 120.0)
-    resp = client.chat.completions.create(
-        model=config.LLM_MODEL,
-        messages=messages,
-        temperature=config.LLM_TEMPERATURE,
-        max_tokens=config.LLM_MAX_TOKENS,
+    client = get_openai_client(
+        config.LLM_BASE_URL, config.LLM_API_KEY, config.LLM_TIMEOUT
     )
+    with llm_slot(config.LLM_BASE_URL):
+        resp = client.chat.completions.create(
+            model=config.LLM_MODEL,
+            messages=messages,
+            temperature=config.LLM_TEMPERATURE,
+            max_tokens=config.LLM_MAX_TOKENS,
+        )
     return resp.choices[0].message.content
 
 
@@ -55,6 +60,7 @@ async def answer_question(
     authorized_groups: list[str],
     groups: list[RetrievalGroup] | None = None,
     scope_verified: bool = False,
+    question_checked: bool = False,
 ) -> str:
     """Grounded answer from the retrieved passages via one chat completion.
 
@@ -63,13 +69,20 @@ async def answer_question(
     enter the LLM context (catches indirect injection via poisoned docs).
     The scope gate runs LAST, so only injection-clean questions pay its
     judge round-trip; out-of-scope questions raise OutOfScopeViolation.
-    `scope_verified` means the caller already enforced the scope gate."""
-    check_text(question, label="question")
+    `scope_verified` means the caller already enforced the scope gate and
+    `question_checked` that it already ran the injection ladder on the question.
+
+    Every guard, retrieval and LLM call here is blocking, so each runs in a
+    worker thread to keep the event loop free for other requests."""
+    if not question_checked:
+        await asyncio.to_thread(check_text, question, label="question")
     if groups is None:
-        groups = retrieve_for_question(question, authorized_groups)
-    check_passages(flatten(groups))
+        groups = await asyncio.to_thread(
+            retrieve_for_question, question, authorized_groups
+        )
+    await asyncio.to_thread(check_passages, flatten(groups))
     if not scope_verified:
-        check_scope(question)
+        await asyncio.to_thread(check_scope, question)
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {
@@ -77,4 +90,4 @@ async def answer_question(
             "content": f"Evidence:\n{format_groups(groups)}\n\nQuestion: {question}",
         },
     ]
-    return _chat_completion(messages)
+    return await asyncio.to_thread(_chat_completion, messages)
