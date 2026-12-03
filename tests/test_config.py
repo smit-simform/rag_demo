@@ -27,8 +27,7 @@ def test_config_defaults_for_local_llamacpp(monkeypatch):
         monkeypatch.delenv(k, raising=False)
     import importlib
 
-    import config as cfg
-
+    from app import config as cfg
     importlib.reload(cfg)
     assert cfg.LLM_BASE_URL == EXPECTED_DEFAULTS["LLM_BASE_URL"]
     assert cfg.LLM_API_KEY == EXPECTED_DEFAULTS["LLM_API_KEY"]
@@ -55,8 +54,7 @@ def test_config_openrouter_override(monkeypatch):
     monkeypatch.setenv("LLM_MODEL", "meta-llama/llama-3.1-8b-instruct")
     import importlib
 
-    import config as cfg
-
+    from app import config as cfg
     importlib.reload(cfg)
     assert cfg.LLM_BASE_URL == TEST_OPENROUTER_URL
     assert cfg.LLM_API_KEY == "sk-or-test"

@@ -20,12 +20,11 @@ def _make_client(tmp_path):
     os.environ["COLLECTION"] = TEST_COLLECTION
     import importlib
 
-    import api as api_mod
-    import ingest_service
-
-    importlib.reload(ingest_service)
+    from app import main as api_mod
+    from app.services import ingest
+    importlib.reload(ingest)
     importlib.reload(api_mod)
-    return TestClient(api_mod.app), ingest_service
+    return TestClient(api_mod.app), ingest
 
 
 def test_health(tmp_path):
@@ -39,9 +38,9 @@ def test_ingest_text_happy_path(tmp_path):
     client, _ = _make_client(tmp_path)
     fake_vecs = [[0.1] * TEST_EMBED_DIM, [0.2] * TEST_EMBED_DIM]
     with (
-        patch("ingest_service.embed_texts", return_value=fake_vecs),
-        patch("ingest_service.upsert_chunks") as mock_upsert,
-        patch("ingest_service.register_document") as mock_reg,
+        patch("app.services.ingest.embed_texts", return_value=fake_vecs),
+        patch("app.services.ingest.upsert_chunks") as mock_upsert,
+        patch("app.services.ingest.register_document") as mock_reg,
     ):
         mock_reg.return_value = "doc-123"
         r = client.post(
@@ -71,9 +70,9 @@ def test_ingest_file_upload(tmp_path):
     client, _ = _make_client(tmp_path)
     fake_vecs = [[0.1] * TEST_EMBED_DIM]
     with (
-        patch("ingest_service.embed_texts", return_value=fake_vecs),
-        patch("ingest_service.upsert_chunks"),
-        patch("ingest_service.register_document", return_value="doc-f"),
+        patch("app.services.ingest.embed_texts", return_value=fake_vecs),
+        patch("app.services.ingest.upsert_chunks"),
+        patch("app.services.ingest.register_document", return_value="doc-f"),
     ):
         r = client.post(
             "/ingest/file",
@@ -87,10 +86,10 @@ def test_ingest_file_upload(tmp_path):
 
 def test_list_and_delete_documents(tmp_path):
     client, _ = _make_client(tmp_path)
-    with patch("api.list_documents", return_value=[{"doc_id": "a", "title": "t"}]):
+    with patch("app.main.list_documents", return_value=[{"doc_id": "a", "title": "t"}]):
         r = client.get("/documents")
         assert r.status_code == 200
         assert r.json()[0]["doc_id"] == "a"
-    with patch("api.delete_document", return_value=True):
+    with patch("app.main.delete_document", return_value=True):
         r = client.delete("/documents/a")
         assert r.status_code == 200

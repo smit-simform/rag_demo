@@ -7,16 +7,16 @@ prompt and answered with a single `/chat/completions` call.
 
 import asyncio
 
-import config
-from guardrails_service import check_passages, check_scope, check_text
-from llm_client import get_openai_client, llm_slot
-from retrieval_service import (
+from app import config
+from app.guardrails import check_passages, check_scope, check_text
+from app.clients.llm import get_openai_client, llm_slot
+from app.services.retrieval import (
     RetrievalGroup,
     flatten,
     format_groups,
     retrieve_for_question,
 )
-from telemetry import tracer
+from app.telemetry import tracer
 
 SYSTEM_PROMPT = (
     "You answer questions using ONLY the enterprise passages given as Evidence "

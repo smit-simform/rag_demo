@@ -62,7 +62,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 docker compose up qdrant phoenix lgtm -d     # backing services only
 # in .env use localhost URLs, e.g. QDRANT_URL=http://localhost:6333
-uvicorn api:app --reload --port 8000
+uvicorn app.main:app --reload --port 8000
 ```
 </details>
 
@@ -187,7 +187,7 @@ Chunks as stored in Qdrant (<http://localhost:6333/dashboard>), each with its `a
 
 ## Monitoring
 
-`telemetry.py` traces every API handler and every guard, retrieval and LLM step, so one request appears as a span tree. The OpenAI SDK is auto-instrumented.
+`app/telemetry.py` traces every API handler and every guard, retrieval and LLM step, so one request appears as a span tree. The OpenAI SDK is auto-instrumented.
 
 | Tool | URL | Shows |
 |---|---|---|
@@ -212,7 +212,7 @@ The same request in Grafana (Tempo): `check_text`, `plan_question`, `check_scope
 
 ## Configuration
 
-Everything is an environment variable. See [`.env.example`](.env.example) for the annotated list and [`config.py`](config.py) for defaults.
+Everything is an environment variable. See [`.env.example`](.env.example) for the annotated list and [`app/config.py`](app/config.py) for defaults.
 
 | Area | Variables |
 |---|---|
@@ -248,7 +248,7 @@ locust -f loadtest/locustfile.py --host http://localhost:8000                 # 
 locust -f loadtest/locustfile.py --host http://localhost:8000 --headless -u 10 -r 2 -t 2m --csv data/loadtest
 
 # cProfile + pyinstrument over the /ask pipeline, run inside the container
-docker compose exec -T app python - "your question" --runs 3 < profile_hot_paths.py
+docker compose exec -T app python - "your question" --runs 3 < scripts/profile_hot_paths.py
 ```
 
 Locust knobs: `LOAD_GROUPS`, `LOAD_QUESTIONS_FILE`, `LOAD_ASK_TIMEOUT`, `LOAD_BLOCKED_RATIO`. Keep `-u` low, since `/ask` calls the LLM. Profiles are written to `data/profiles/`, and `py-spy` is available in the container.
@@ -267,8 +267,24 @@ The suite covers guardrails, query planning, retrieval and ACL filtering, the `/
 
 ## Project layout
 
-| File | Responsibility |
+| Path | Responsibility |
 |---|---|
+| `app/main.py` | FastAPI routes and error → HTTP status mapping |
+| `app/schemas.py` | Strict Pydantic request/response models |
+| `app/config.py` | Environment-driven settings |
+| `app/guardrails.py` | 3-tier injection guard and scope gate |
+| `app/telemetry.py` | Phoenix and Grafana tracing, log export |
+| `app/services/rag.py` | `/ask` orchestration and system prompt |
+| `app/services/query_planner.py` | Sub-query decomposition and scope classification |
+| `app/services/retrieval.py` | Embed → Qdrant search with ACL filter; result merging |
+| `app/services/ingest.py` | Text extraction, chunk/embed/upsert, SQLite registry |
+| `app/services/chunking.py` | Fixed-window chunker |
+| `app/clients/llm.py` | Cached OpenAI clients and per-endpoint concurrency cap |
+| `app/clients/embeddings.py` | Embedding client |
+| `loadtest/`, `scripts/` | Locust load test, hot-path profiling |
+| `tests/` | Test suite |
+
+---|---|
 | `api.py` | FastAPI routes and error → HTTP status mapping |
 | `schemas.py` | Strict Pydantic request/response models |
 | `config.py` | Environment-driven settings |

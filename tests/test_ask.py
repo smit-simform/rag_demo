@@ -9,8 +9,8 @@ def test_ask_endpoint_returns_answer_and_sources(tmp_path):
     os.environ["SQLITE_PATH"] = str(tmp_path / "test.db")
     from fastapi.testclient import TestClient
 
-    import api as api_mod
-    from retrieval_service import RetrievalGroup
+    from app import main as api_mod
+    from app.services.retrieval import RetrievalGroup
 
     with (
         patch.object(api_mod, "answer_question", return_value="Do X. [Deploy]"),
@@ -47,12 +47,10 @@ def test_ask_endpoint_returns_answer_and_sources(tmp_path):
 def test_answer_question_uses_chat_completions(monkeypatch):
     import importlib
 
-    import config as cfg
-
+    from app import config as cfg
     importlib.reload(cfg)
-    import rag_agent
-
-    importlib.reload(rag_agent)
+    from app.services import rag
+    importlib.reload(rag)
     # _chat_completion() uses the OpenAI SDK (see commit 96414c4), which talks
     # through its own httpx.Client — so patch the SDK constructor, not httpx.post.
     fake_resp = MagicMock()
@@ -60,13 +58,13 @@ def test_answer_question_uses_chat_completions(monkeypatch):
         MagicMock(message=MagicMock(content="grounded"))
     ]
     with (
-        patch.object(rag_agent, "retrieve_for_question", return_value=[]),
-        patch.object(rag_agent, "get_openai_client") as m_openai,
+        patch.object(rag, "retrieve_for_question", return_value=[]),
+        patch.object(rag, "get_openai_client") as m_openai,
     ):
         m_openai.return_value.chat.completions.create.return_value = fake_resp
         import asyncio
 
-        out = asyncio.run(rag_agent.answer_question("q?", ["g"]))
+        out = asyncio.run(rag.answer_question("q?", ["g"]))
         assert out == "grounded"
         assert m_openai.call_args.args[0] == cfg.LLM_BASE_URL
         create_kwargs = (
@@ -81,8 +79,7 @@ def test_search_endpoint_enforces_groups(tmp_path):
     os.environ["SQLITE_PATH"] = str(tmp_path / "test.db")
     from fastapi.testclient import TestClient
 
-    import api as api_mod
-
+    from app import main as api_mod
     with patch.object(api_mod, "retrieve_for_question", return_value=[]) as m:
         c = TestClient(api_mod.app)
         r = c.get("/search", params={"query": "x", "groups": "a,b"})
@@ -96,15 +93,14 @@ def _ask(monkeypatch, tmp_path, plan, scope_judge=None):
     (response, retrieve mock, answer mock, standalone-scope-judge mock)."""
     import os
 
-    import config
-
+    from app import config
     os.environ["SQLITE_PATH"] = str(tmp_path / "test.db")
     monkeypatch.setattr(config, "GUARDRAILS_ENABLED", True)
     monkeypatch.setattr(config, "SCOPE_CHECK_ENABLED", True)
     from fastapi.testclient import TestClient
 
-    import api as api_mod
-    from retrieval_service import RetrievalGroup
+    from app import main as api_mod
+    from app.services.retrieval import RetrievalGroup
 
     group = RetrievalGroup("q", [])
     with (
@@ -119,7 +115,7 @@ def _ask(monkeypatch, tmp_path, plan, scope_judge=None):
 
 
 def test_ask_planner_out_of_scope_returns_422_without_answer(monkeypatch, tmp_path):
-    from query_planner import Plan
+    from app.services.query_planner import Plan
 
     r, _, m_ans, m_scope = _ask(
         monkeypatch, tmp_path, Plan(["q"], "out_of_scope", "joke request")
@@ -131,7 +127,7 @@ def test_ask_planner_out_of_scope_returns_422_without_answer(monkeypatch, tmp_pa
 
 
 def test_ask_planner_in_scope_skips_standalone_judge(monkeypatch, tmp_path):
-    from query_planner import Plan
+    from app.services.query_planner import Plan
 
     r, m_ret, m_ans, m_scope = _ask(monkeypatch, tmp_path, Plan(["q"], "in_scope"))
     assert r.status_code == 200
@@ -141,7 +137,7 @@ def test_ask_planner_in_scope_skips_standalone_judge(monkeypatch, tmp_path):
 
 
 def test_ask_without_plan_verdict_runs_standalone_judge(monkeypatch, tmp_path):
-    from query_planner import Plan
+    from app.services.query_planner import Plan
 
     r, _, m_ans, m_scope = _ask(monkeypatch, tmp_path, Plan(["q"]))
     assert r.status_code == 200
@@ -150,8 +146,8 @@ def test_ask_without_plan_verdict_runs_standalone_judge(monkeypatch, tmp_path):
 
 
 def test_ask_standalone_judge_out_of_scope_returns_422(monkeypatch, tmp_path):
-    from guardrails_service import OutOfScopeViolation
-    from query_planner import Plan
+    from app.guardrails import OutOfScopeViolation
+    from app.services.query_planner import Plan
 
     judge = MagicMock(side_effect=OutOfScopeViolation("general knowledge"))
     r, _, m_ans, _ = _ask(monkeypatch, tmp_path, Plan(["q"]), scope_judge=judge)

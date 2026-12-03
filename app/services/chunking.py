@@ -4,8 +4,7 @@
 def chunk_text(
     text: str, size: int | None = None, overlap: int | None = None
 ) -> list[str]:
-    import config
-
+    from app import config
     size = size if size is not None else config.CHUNK_SIZE
     overlap = overlap if overlap is not None else config.CHUNK_OVERLAP
     if overlap >= size:

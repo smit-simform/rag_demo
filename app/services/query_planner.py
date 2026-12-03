@@ -11,11 +11,11 @@ import logging
 from dataclasses import dataclass
 from typing import Literal
 
-import config
-from guardrails_service import SCOPE_RULES, GuardViolation, check_text
-from llm_client import get_openai_client, llm_slot
-from schemas import QueryPlan
-from telemetry import tracer
+from app import config
+from app.guardrails import SCOPE_RULES, GuardViolation, check_text
+from app.clients.llm import get_openai_client, llm_slot
+from app.schemas import QueryPlan
+from app.telemetry import tracer
 
 logger = logging.getLogger("retrieval")
 

@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
-from query_planner import Plan
+from app.services.query_planner import Plan
 from tests.constants import TEST_EMBED_DIM
 
 
@@ -16,8 +16,7 @@ def _mock_point(payload, score=0.9):
 def test_retrieve_enforces_acl_filter():
     from qdrant_client import models
 
-    import retrieval_service
-
+    from app.services import retrieval
     fake_client = MagicMock()
     fake_client.query_points.return_value = MagicMock(
         points=[
@@ -34,11 +33,11 @@ def test_retrieve_enforces_acl_filter():
     )
     with (
         patch.object(
-            retrieval_service, "embed_query", return_value=[0.1] * TEST_EMBED_DIM
+            retrieval, "embed_query", return_value=[0.1] * TEST_EMBED_DIM
         ),
-        patch.object(retrieval_service, "get_qdrant", return_value=fake_client),
+        patch.object(retrieval, "get_qdrant", return_value=fake_client),
     ):
-        out = retrieval_service.retrieve_passages("q", ["engineering", "ml"])
+        out = retrieval.retrieve_passages("q", ["engineering", "ml"])
         assert len(out) == 1
         _, kwargs = fake_client.query_points.call_args
         f = kwargs["query_filter"]
@@ -48,20 +47,18 @@ def test_retrieve_enforces_acl_filter():
 
 
 def test_retrieve_empty_groups_returns_no_results():
-    import retrieval_service
-
+    from app.services import retrieval
     with (
-        patch.object(retrieval_service, "embed_query") as m_embed,
-        patch.object(retrieval_service, "get_qdrant") as m_qdrant,
+        patch.object(retrieval, "embed_query") as m_embed,
+        patch.object(retrieval, "get_qdrant") as m_qdrant,
     ):
-        assert retrieval_service.retrieve_passages("q", []) == []
+        assert retrieval.retrieve_passages("q", []) == []
         m_embed.assert_not_called()
         m_qdrant.assert_not_called()
 
 
 def test_retrieve_maps_payload_and_score():
-    import retrieval_service
-
+    from app.services import retrieval
     fake_client = MagicMock()
     fake_client.query_points.return_value = MagicMock(
         points=[
@@ -81,11 +78,11 @@ def test_retrieve_maps_payload_and_score():
     )
     with (
         patch.object(
-            retrieval_service, "embed_query", return_value=[0.1] * TEST_EMBED_DIM
+            retrieval, "embed_query", return_value=[0.1] * TEST_EMBED_DIM
         ),
-        patch.object(retrieval_service, "get_qdrant", return_value=fake_client),
+        patch.object(retrieval, "get_qdrant", return_value=fake_client),
     ):
-        (hit,) = retrieval_service.retrieve_passages("q", ["engineering"])
+        (hit,) = retrieval.retrieve_passages("q", ["engineering"])
         assert hit["title"] == "Deploy"
         assert hit["text"] == "step 1"
         assert hit["score"] == 0.77
@@ -110,36 +107,34 @@ def _batch(*lists):
     ]
 
 
-def _decompose(monkeypatch, retrieval_service, sub_queries, responses, limit):
-    import config
-
+def _decompose(monkeypatch, retrieval, sub_queries, responses, limit):
+    from app import config
     monkeypatch.setattr(config, "QUERY_DECOMPOSITION_ENABLED", True)
     fake_client = MagicMock()
     fake_client.query_batch_points.return_value = responses
     with (
         patch.object(
-            retrieval_service, "plan_question", return_value=Plan(sub_queries)
+            retrieval, "plan_question", return_value=Plan(sub_queries)
         ),
         patch.object(
-            retrieval_service,
+            retrieval,
             "embed_texts",
             return_value=[[0.1] * TEST_EMBED_DIM] * len(sub_queries),
         ),
-        patch.object(retrieval_service, "get_qdrant", return_value=fake_client),
+        patch.object(retrieval, "get_qdrant", return_value=fake_client),
     ):
-        groups = retrieval_service.retrieve_for_question(
+        groups = retrieval.retrieve_for_question(
             "q", ["engineering"], limit=limit
         )
     return groups, fake_client
 
 
 def test_decomposed_batch_request_has_acl_and_threshold_per_query(monkeypatch):
-    import config
-    import retrieval_service
-
+    from app import config
+    from app.services import retrieval
     _, fake_client = _decompose(
         monkeypatch,
-        retrieval_service,
+        retrieval,
         ["q1", "q2"],
         _batch([("a", 0.9)], [("b", 0.8)]),
         limit=4,
@@ -156,13 +151,12 @@ def test_decomposed_batch_request_has_acl_and_threshold_per_query(monkeypatch):
 
 
 def test_round_robin_gives_every_sub_query_coverage(monkeypatch):
-    import retrieval_service
-
+    from app.services import retrieval
     # q1 has three strong hits, q2 only weaker ones; with limit=2, q2 must
     # still get a slot (a pure score sort would return a1, a2).
     groups, _ = _decompose(
         monkeypatch,
-        retrieval_service,
+        retrieval,
         ["q1", "q2"],
         _batch([("a1", 0.95), ("a2", 0.9), ("a3", 0.85)], [("b1", 0.5)]),
         limit=2,
@@ -174,11 +168,10 @@ def test_round_robin_gives_every_sub_query_coverage(monkeypatch):
 
 
 def test_round_robin_dedupes_across_groups_and_caps_total(monkeypatch):
-    import retrieval_service
-
+    from app.services import retrieval
     groups, _ = _decompose(
         monkeypatch,
-        retrieval_service,
+        retrieval,
         ["q1", "q2"],
         _batch([("x", 0.9), ("a", 0.8)], [("x", 0.85), ("b", 0.7), ("c", 0.6)]),
         limit=3,
@@ -186,61 +179,57 @@ def test_round_robin_dedupes_across_groups_and_caps_total(monkeypatch):
     # x is claimed by q1 first; q2 skips it and takes its next hits.
     assert [p["chunk_id"] for p in groups[0].passages] == ["x", "a"]
     assert [p["chunk_id"] for p in groups[1].passages] == ["b"]
-    flat = retrieval_service.flatten(groups)
+    flat = retrieval.flatten(groups)
     assert [p["chunk_id"] for p in flat] == ["x", "b", "a"]
 
 
 def test_single_sub_query_delegates_to_retrieve_passages(monkeypatch):
-    import config
-    import retrieval_service
-
+    from app import config
+    from app.services import retrieval
     monkeypatch.setattr(config, "QUERY_DECOMPOSITION_ENABLED", True)
     with (
-        patch.object(retrieval_service, "plan_question", return_value=Plan(["q"])),
+        patch.object(retrieval, "plan_question", return_value=Plan(["q"])),
         patch.object(
-            retrieval_service, "retrieve_passages", return_value=[{"chunk_id": "x"}]
+            retrieval, "retrieve_passages", return_value=[{"chunk_id": "x"}]
         ) as m_single,
     ):
-        groups = retrieval_service.retrieve_for_question("q", ["engineering"])
-    assert groups == [retrieval_service.RetrievalGroup("q", [{"chunk_id": "x"}])]
+        groups = retrieval.retrieve_for_question("q", ["engineering"])
+    assert groups == [retrieval.RetrievalGroup("q", [{"chunk_id": "x"}])]
     m_single.assert_called_once()
 
 
 def test_decomposition_disabled_skips_planner(monkeypatch):
-    import config
-    import retrieval_service
-
+    from app import config
+    from app.services import retrieval
     monkeypatch.setattr(config, "QUERY_DECOMPOSITION_ENABLED", False)
     with (
-        patch.object(retrieval_service, "plan_question") as m_plan,
-        patch.object(retrieval_service, "retrieve_passages", return_value=[]),
+        patch.object(retrieval, "plan_question") as m_plan,
+        patch.object(retrieval, "retrieve_passages", return_value=[]),
     ):
-        groups = retrieval_service.retrieve_for_question("q", ["engineering"])
-    assert groups == [retrieval_service.RetrievalGroup("q", [])]
+        groups = retrieval.retrieve_for_question("q", ["engineering"])
+    assert groups == [retrieval.RetrievalGroup("q", [])]
     m_plan.assert_not_called()
 
 
 def test_provided_queries_skip_planner(monkeypatch):
-    import config
-    import retrieval_service
-
+    from app import config
+    from app.services import retrieval
     monkeypatch.setattr(config, "QUERY_DECOMPOSITION_ENABLED", True)
     with (
-        patch.object(retrieval_service, "plan_question") as m_plan,
-        patch.object(retrieval_service, "retrieve_passages", return_value=[]),
+        patch.object(retrieval, "plan_question") as m_plan,
+        patch.object(retrieval, "retrieve_passages", return_value=[]),
     ):
-        retrieval_service.retrieve_for_question("q", ["engineering"], queries=["q"])
+        retrieval.retrieve_for_question("q", ["engineering"], queries=["q"])
     m_plan.assert_not_called()
 
 
 def test_retrieve_for_question_empty_groups():
-    import retrieval_service
-
-    assert retrieval_service.retrieve_for_question("q", []) == []
+    from app.services import retrieval
+    assert retrieval.retrieve_for_question("q", []) == []
 
 
 def test_format_groups_single_and_multiple():
-    from retrieval_service import RetrievalGroup, format_groups, format_passages
+    from app.services.retrieval import RetrievalGroup, format_groups, format_passages
 
     p = {"title": "T", "source": "s", "text": "body"}
     assert format_groups([RetrievalGroup("q", [p])]) == format_passages([p])

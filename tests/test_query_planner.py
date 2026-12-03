@@ -5,10 +5,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import config
-import query_planner
-from guardrails_service import GuardViolation
-from query_planner import Plan
+from app import config
+from app.services import query_planner
+from app.guardrails import GuardViolation
+from app.services.query_planner import Plan
 
 
 def _client_returning(content):

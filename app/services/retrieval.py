@@ -6,12 +6,12 @@ from itertools import zip_longest
 
 from qdrant_client import QdrantClient, models
 
-import config
-from embeddings import embed_query, embed_texts
-from ingest_service import get_qdrant
-from query_planner import Plan, plan_question
-from schemas import Passage
-from telemetry import tracer
+from app import config
+from app.clients.embeddings import embed_query, embed_texts
+from app.services.ingest import get_qdrant
+from app.services.query_planner import Plan, plan_question
+from app.schemas import Passage
+from app.telemetry import tracer
 
 logger = logging.getLogger("retrieval")
 

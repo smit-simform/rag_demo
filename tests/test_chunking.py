@@ -1,6 +1,6 @@
 """Chunking unit tests — TDD: written first, must fail before chunking.py exists."""
 
-from chunking import chunk_text
+from app.services.chunking import chunk_text
 from tests.constants import TEST_CHUNK_OVERLAP, TEST_CHUNK_SIZE
 
 

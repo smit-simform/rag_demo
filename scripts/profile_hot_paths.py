@@ -6,7 +6,7 @@ event loop (the endpoints do their work in worker threads).
 
 Not copied into the image; stream it into the running container:
 
-    docker compose exec -T app python - "your question" --runs 3 < profile_hot_paths.py
+    docker compose exec -T app python - "your question" --runs 3 < scripts/profile_hot_paths.py
 
 Results land in /app/data/profiles (the ./data bind mount) on the host.
 """
@@ -19,10 +19,10 @@ import pstats
 import time
 from pathlib import Path
 
-import config
-from guardrails_service import check_scope, check_text
-from rag_agent import answer_question
-from retrieval_service import make_plan, retrieve_for_question
+from app import config
+from app.guardrails import check_scope, check_text
+from app.services.rag import answer_question
+from app.services.retrieval import make_plan, retrieve_for_question
 
 
 def pipeline(question: str, groups: list[str]) -> None:

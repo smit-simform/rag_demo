@@ -41,8 +41,7 @@ class IngestRequest(StrictModel):
     @classmethod
     def _groups_valid(cls, v: list[str]) -> list[str]:
         if not v:
-            import config
-
+            from app import config
             return list(config.DEFAULT_ACL_GROUPS)
         return _non_blank_list(v, "acl_groups")
 

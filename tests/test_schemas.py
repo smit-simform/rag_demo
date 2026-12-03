@@ -3,7 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from schemas import AskRequest, IngestRequest
+from app.schemas import AskRequest, IngestRequest
 
 
 def test_ingest_rejects_extra_fields():
@@ -30,8 +30,7 @@ def test_search_limit_bounds(tmp_path):
 
     os.environ["SQLITE_PATH"] = str(tmp_path / "test.db")
     from unittest.mock import patch
-    import api as api_mod
-
+    from app import main as api_mod
     c = TestClient(api_mod.app)
     with patch.object(api_mod, "retrieve_for_question", return_value=[]):
         assert c.get("/search", params={"query": "x", "limit": 100}).status_code == 422
@@ -43,9 +42,8 @@ def test_ask_response_shape_enforced(tmp_path):
 
     os.environ["SQLITE_PATH"] = str(tmp_path / "test.db")
     from unittest.mock import patch
-    import api as api_mod
-
-    from retrieval_service import RetrievalGroup
+    from app import main as api_mod
+    from app.services.retrieval import RetrievalGroup
 
     with (
         patch.object(api_mod, "answer_question", return_value="ans"),

@@ -17,7 +17,7 @@ Fail modes are independent (see config.py):
 - Tier 1/2 failure      -> GUARD_FAIL_MODE       (default block = fail-closed)
 - Tier 3 failure/parse  -> GUARD_JUDGE_FAIL_MODE  (default allow = advisory)
 
-Wiring: rag_agent.answer_question() calls check_text() (user question) and
+Wiring: rag.answer_question() calls check_text() (user question) and
 check_passages() (retrieved chunks — the indirect-injection surface) before
 anything reaches the LLM. Both raise GuardViolation, which api.py maps to 403.
 """
@@ -31,9 +31,9 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Literal
 
-import config
-from llm_client import get_openai_client, llm_slot
-from telemetry import tracer
+from app import config
+from app.clients.llm import get_openai_client, llm_slot
+from app.telemetry import tracer
 
 logger = logging.getLogger("guardrails")
 

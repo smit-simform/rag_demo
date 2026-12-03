@@ -7,10 +7,10 @@ from uuid import uuid4
 
 from qdrant_client import QdrantClient, models
 
-import config
-from chunking import chunk_text
-from embeddings import embed_texts
-from telemetry import tracer
+from app import config
+from app.services.chunking import chunk_text
+from app.clients.embeddings import embed_texts
+from app.telemetry import tracer
 
 
 @tracer.chain

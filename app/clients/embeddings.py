@@ -8,8 +8,7 @@ http://host.docker.internal:8081/v1 (from Docker).
 
 import httpx
 
-import config
-
+from app import config
 # One pooled client: reuses keep-alive connections across embedding calls.
 _client = httpx.Client(limits=httpx.Limits(max_keepalive_connections=20))
 
