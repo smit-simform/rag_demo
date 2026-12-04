@@ -238,7 +238,7 @@ def _tier2_prob(text: str) -> float:
     session, tokenizer, malicious_idx = _load_tier2()
     import numpy as np
 
-    enc = tokenizer(text, return_tensors="np", truncation=True, max_length=512)
+    enc = tokenizer(text, return_tensors="np", truncation=True, max_length=config.GUARD_TIER2_MAX_TOKENS)
     input_names = {i.name for i in session.get_inputs()}
     feeds = {k: v for k, v in enc.items() if k in input_names}
     logits = session.run(None, feeds)[0][0]
@@ -294,8 +294,10 @@ def _judge_call(system_prompt: str, text: str) -> str:
         config.GUARD_JUDGE_BASE_URL,
         config.GUARD_JUDGE_API_KEY,
         config.GUARD_JUDGE_TIMEOUT,
+        max_retries=config.GUARD_JUDGE_MAX_RETRIES,
     )
-    clipped = text if len(text) <= 4000 else text[:4000] + "\n...[clipped]"
+    limit = config.GUARD_JUDGE_MAX_INPUT_CHARS
+    clipped = text if len(text) <= limit else text[:limit] + "\n...[clipped]"
     with llm_slot(config.GUARD_JUDGE_BASE_URL):
         resp = client.chat.completions.create(
             model=config.GUARD_JUDGE_MODEL,
@@ -486,7 +488,7 @@ def check_passages(passages: list[dict]) -> GuardVerdict:
     # or wait on I/O), each in a copy of the caller context so tracing spans
     # stay attached; results are read in order so the first block reported
     # is the same as with a sequential scan.
-    with ThreadPoolExecutor(max_workers=min(len(items), 8)) as pool:
+    with ThreadPoolExecutor(max_workers=max(1, min(len(items), config.GUARD_PASSAGES_MAX_WORKERS))) as pool:
         futures = [
             pool.submit(contextvars.copy_context().run, _check, item)
             for item in items

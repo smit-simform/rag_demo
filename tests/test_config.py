@@ -44,6 +44,13 @@ def test_config_defaults_for_local_llamacpp(monkeypatch):
     assert cfg.QUERY_DECOMPOSITION_ENABLED is False
     assert cfg.QUERY_DECOMPOSITION_MAX == 3
     assert cfg.GUARD_PASSAGES_ENABLED is True
+    assert cfg.GUARD_PASSAGES_MAX_WORKERS == 8
+    assert cfg.GUARD_JUDGE_MAX_RETRIES == 0
+    assert cfg.GUARD_JUDGE_MAX_INPUT_CHARS == 4000
+    assert cfg.GUARD_TIER2_MAX_TOKENS == 512
+    assert cfg.EMBED_MAX_KEEPALIVE_CONNECTIONS == 20
+    assert cfg.QUERY_MAX_CHARS == 10_000
+    assert cfg.SEARCH_MAX_LIMIT == 50
 
 
 def test_config_openrouter_override(monkeypatch):

@@ -30,6 +30,8 @@ EMBED_BASE_URL = config("EMBED_BASE_URL", default="http://localhost:8080/v1")
 EMBED_MODEL = config("EMBED_MODEL", default="nomic-embed-text-v1.5.f32.gguf")
 EMBED_DIM = config("EMBED_DIM", default=768, cast=int)
 EMBED_TIMEOUT = config("EMBED_TIMEOUT", default=60.0, cast=float)
+# Keep-alive connections pooled by the shared embeddings HTTP client.
+EMBED_MAX_KEEPALIVE_CONNECTIONS = config("EMBED_MAX_KEEPALIVE_CONNECTIONS", default=20, cast=int)
 
 # Retrieval / storage
 QDRANT_URL = config("QDRANT_URL", default="http://localhost:6333")
@@ -46,6 +48,10 @@ CHUNK_SIZE = config("CHUNK_SIZE", default=1000, cast=int)
 CHUNK_OVERLAP = config("CHUNK_OVERLAP", default=150, cast=int)
 TOP_K = config("TOP_K", default=5, cast=int)
 RETRIEVAL_SCORE_THRESHOLD = config("RETRIEVAL_SCORE_THRESHOLD", default=0.4, cast=float)
+# API input bounds: max characters in a question/search query, and the largest
+# `limit` a /search caller may request.
+QUERY_MAX_CHARS = config("QUERY_MAX_CHARS", default=10_000, cast=int)
+SEARCH_MAX_LIMIT = config("SEARCH_MAX_LIMIT", default=50, cast=int)
 
 # Query decomposition: the LLM (LLM_* connection) splits a multi-part question
 # into standalone sub-queries, each retrieved separately. Fails open to the
@@ -74,6 +80,8 @@ GUARD_TIER3_ENABLED = config("GUARD_TIER3_ENABLED", default=True, cast=bool)
 # injection). Off = faster (no per-chunk ladder/judge) but poisoned documents
 # are no longer caught; question checks and the scope gate are unaffected.
 GUARD_PASSAGES_ENABLED = config("GUARD_PASSAGES_ENABLED", default=True, cast=bool)
+# Threads used to screen retrieved chunks concurrently (capped by chunk count).
+GUARD_PASSAGES_MAX_WORKERS = config("GUARD_PASSAGES_MAX_WORKERS", default=8, cast=int)
 
 # Tier 3 judge connection — explicit, independent of LLM_* above.
 GUARD_JUDGE_BASE_URL = config("GUARD_JUDGE_BASE_URL", default="http://localhost:8080/v1")
@@ -81,7 +89,12 @@ GUARD_JUDGE_API_KEY = config("GUARD_JUDGE_API_KEY", default="not-needed")
 GUARD_JUDGE_MODEL = config("GUARD_JUDGE_MODEL", default="local-model")
 GUARD_JUDGE_TEMPERATURE = config("GUARD_JUDGE_TEMPERATURE", default=0.0, cast=float)
 GUARD_JUDGE_MAX_TOKENS = config("GUARD_JUDGE_MAX_TOKENS", default=10000, cast=int)
-GUARD_JUDGE_TIMEOUT = config("GUARD_JUDGE_TIMEOUT", default=30.0, cast=float)
+GUARD_JUDGE_TIMEOUT = config("GUARD_JUDGE_TIMEOUT", default=60.0, cast=float)
+# SDK-level retries per judge call. 0 = none: the judge already has a fail mode,
+# and retrying a stalled request multiplies the wait (timeout x (retries+1)).
+GUARD_JUDGE_MAX_RETRIES = config("GUARD_JUDGE_MAX_RETRIES", default=0, cast=int)
+# Text longer than this is clipped before it is sent to the judge.
+GUARD_JUDGE_MAX_INPUT_CHARS = config("GUARD_JUDGE_MAX_INPUT_CHARS", default=4000, cast=int)
 
 # Tier 2 confidence gray band on P(malicious): below MIN -> allow, above MAX ->
 # block, in between -> consult the Tier 3 judge.
@@ -106,6 +119,8 @@ GUARD_ONNX_MODEL_ID = config(
 )
 # Quantized export is ~72MB (vs ~284MB fp32) with negligible accuracy loss on CPU.
 GUARD_ONNX_FILE = config("GUARD_ONNX_FILE", default="model.quant.onnx")
+# Tier 2 tokenizer truncation length (the model's context is 512 tokens).
+GUARD_TIER2_MAX_TOKENS = config("GUARD_TIER2_MAX_TOKENS", default=512, cast=int)
 
 # App
 APP_TITLE = config("APP_TITLE", default="Enterprise RAG Ingestion API")

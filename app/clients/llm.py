@@ -13,11 +13,17 @@ logger = logging.getLogger("llm")
 
 
 @cache
-def get_openai_client(base_url: str, api_key: str, timeout: float) -> OpenAI:
-    """Cached client for one (base_url, api_key, timeout); a changed setting
-    simply yields a new client."""
-    logger.info("openai client: base_url=%s timeout=%s", base_url, timeout)
-    return OpenAI(api_key=api_key, base_url=base_url, timeout=timeout)
+def get_openai_client(
+    base_url: str, api_key: str, timeout: float, max_retries: int | None = None
+) -> OpenAI:
+    """Cached client for one (base_url, api_key, timeout, max_retries); a changed
+    setting simply yields a new client. max_retries=None keeps the SDK default (2)."""
+    logger.info(
+        "openai client: base_url=%s timeout=%s max_retries=%s",
+        base_url, timeout, max_retries,
+    )
+    kwargs = {} if max_retries is None else {"max_retries": max_retries}
+    return OpenAI(api_key=api_key, base_url=base_url, timeout=timeout, **kwargs)
 
 
 @cache

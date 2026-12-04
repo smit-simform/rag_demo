@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app import config
+
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -47,7 +49,7 @@ class IngestRequest(StrictModel):
 
 
 class AskRequest(StrictModel):
-    question: str = Field(min_length=1, max_length=10_000)
+    question: str = Field(min_length=1, max_length=config.QUERY_MAX_CHARS)
     # Dev only: replace with groups from verified authentication.
     authorized_groups: list[str] | None = None
 
@@ -65,9 +67,9 @@ class AskRequest(StrictModel):
 
 
 class SearchParams(StrictModel):
-    query: str = Field(min_length=1, max_length=10_000)
+    query: str = Field(min_length=1, max_length=config.QUERY_MAX_CHARS)
     groups: str = ""
-    limit: int | None = Field(default=None, ge=1, le=50)
+    limit: int | None = Field(default=None, ge=1, le=config.SEARCH_MAX_LIMIT)
 
     @field_validator("query")
     @classmethod

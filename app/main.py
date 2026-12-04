@@ -134,9 +134,9 @@ def remove_document(doc_id: str):
 @app.get("/search", response_model=list[Passage])
 @tracer.chain
 def search(
-    query: Annotated[str, Query(min_length=1, max_length=10_000)],
+    query: Annotated[str, Query(min_length=1, max_length=config.QUERY_MAX_CHARS)],
     groups: Annotated[str, Query()] = "",
-    limit: Annotated[int | None, Query(ge=1, le=50)] = None,
+    limit: Annotated[int | None, Query(ge=1, le=config.SEARCH_MAX_LIMIT)] = None,
 ):
     params = SearchParams(query=query, groups=groups, limit=limit)
     authorized_groups = (
