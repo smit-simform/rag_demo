@@ -8,8 +8,8 @@ from uuid import uuid4
 from qdrant_client import QdrantClient, models
 
 from app import config
-from app.services.chunking import chunk_text
 from app.clients.embeddings import embed_texts
+from app.services.chunking import chunk_text
 from app.telemetry import tracer
 
 

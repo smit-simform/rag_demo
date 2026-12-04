@@ -8,8 +8,8 @@ prompt and answered with a single `/chat/completions` call.
 import asyncio
 
 from app import config
-from app.guardrails import check_passages, check_scope, check_text
 from app.clients.llm import get_openai_client, llm_slot
+from app.guardrails import check_passages, check_scope, check_text
 from app.services.retrieval import (
     RetrievalGroup,
     flatten,

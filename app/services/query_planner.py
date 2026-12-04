@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app import config
-from app.guardrails import SCOPE_RULES, GuardViolation, check_text
 from app.clients.llm import get_openai_client, llm_slot
+from app.guardrails import SCOPE_RULES, GuardViolation, check_text
 from app.schemas import QueryPlan
 from app.telemetry import tracer
 

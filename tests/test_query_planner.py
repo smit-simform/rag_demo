@@ -6,8 +6,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app import config
-from app.services import query_planner
 from app.guardrails import GuardViolation
+from app.services import query_planner
 from app.services.query_planner import Plan
 
 

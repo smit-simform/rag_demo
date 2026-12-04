@@ -16,16 +16,6 @@ from app.guardrails import (
     check_scope,
     check_text,
 )
-from app.services.ingest import (
-    delete_document,
-    extract_text,
-    ingest_text,
-    init_db,
-    list_documents,
-)
-from app.services.query_planner import Plan
-from app.services.rag import answer_question
-from app.services.retrieval import flatten, make_plan, retrieve_for_question
 from app.schemas import (
     AskRequest,
     AskResponse,
@@ -38,6 +28,16 @@ from app.schemas import (
     SearchParams,
     Source,
 )
+from app.services.ingest import (
+    delete_document,
+    extract_text,
+    ingest_text,
+    init_db,
+    list_documents,
+)
+from app.services.query_planner import Plan
+from app.services.rag import answer_question
+from app.services.retrieval import flatten, make_plan, retrieve_for_question
 from app.telemetry import tracer
 
 

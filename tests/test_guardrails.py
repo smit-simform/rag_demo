@@ -337,8 +337,8 @@ def test_api_ask_returns_422_on_out_of_scope(monkeypatch, scope_on, tmp_path):
     from fastapi.testclient import TestClient
 
     os.environ["SQLITE_PATH"] = str(tmp_path / "test.db")
-    from app import main as api_mod
     from app import guardrails as gs
+    from app import main as api_mod
     monkeypatch.setattr(
         gs, "_judge_scope", lambda q: ("out_of_scope", "OUT_OF_SCOPE: joke request")
     )

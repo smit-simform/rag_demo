@@ -30,6 +30,7 @@ def test_search_limit_bounds(tmp_path):
 
     os.environ["SQLITE_PATH"] = str(tmp_path / "test.db")
     from unittest.mock import patch
+
     from app import main as api_mod
     c = TestClient(api_mod.app)
     with patch.object(api_mod, "retrieve_for_question", return_value=[]):
@@ -42,6 +43,7 @@ def test_ask_response_shape_enforced(tmp_path):
 
     os.environ["SQLITE_PATH"] = str(tmp_path / "test.db")
     from unittest.mock import patch
+
     from app import main as api_mod
     from app.services.retrieval import RetrievalGroup
 

@@ -9,6 +9,7 @@ from functools import cache
 from openai import OpenAI
 
 from app import config
+
 logger = logging.getLogger("llm")
 
 

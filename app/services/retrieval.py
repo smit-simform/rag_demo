@@ -8,9 +8,9 @@ from qdrant_client import QdrantClient, models
 
 from app import config
 from app.clients.embeddings import embed_query, embed_texts
+from app.schemas import Passage
 from app.services.ingest import get_qdrant
 from app.services.query_planner import Plan, plan_question
-from app.schemas import Passage
 from app.telemetry import tracer
 
 logger = logging.getLogger("retrieval")
