@@ -97,6 +97,20 @@ question
 
 Cheap checks run first, so most attacks are rejected in milliseconds without an LLM call.
 
+**Every stage at a glance.** Each optional stage has its own switch, so you can trade safety and features against latency:
+
+| Stage | What it does | Setting (default) | Extra LLM calls | On failure |
+|---|---|---|---|---|
+| **Guardrails: question** | Tier 1 rules → Tier 2 classifier → Tier 3 judge (gray band only) on the question | `GUARDRAILS_ENABLED` (on), `GUARD_TIER{1,2,3}_ENABLED` (on) | 0 normally, 1 judge call if gray band | `403`; layer errors follow `GUARD_FAIL_MODE` / `GUARD_JUDGE_FAIL_MODE` |
+| **Query planner** | One structured-output call on `LLM_*` that returns the scope verdict and, if enabled, sub-queries | runs if `SCOPE_CHECK_ENABLED` or decomposition is on | 1 | Falls back to the original question |
+| **Query decomposition** | Splits a multi-part question into up to `QUERY_DECOMPOSITION_MAX` sub-queries, each guarded, embedded and retrieved separately | `QUERY_DECOMPOSITION_ENABLED` (off) | 0 if the planner already runs for scope, otherwise 1 | Falls back to the original question |
+| **Scope gate** | Rejects questions the knowledge base can't answer (jokes, general knowledge) | `SCOPE_CHECK_ENABLED` (on) | 0 (shares the planner call); 1 judge call if planning fails | `422`; judge errors follow `SCOPE_FAIL_MODE` |
+| **Retrieval** | Embeds the query and searches Qdrant. The ACL filter is always applied and cannot be turned off | always on | 0 (1 embedding call per sub-query) | `502` or an empty result |
+| **Guardrails: chunks** | Runs the injection ladder on every retrieved chunk to stop indirect injection | `GUARD_PASSAGES_ENABLED` (on) | 0 normally, up to 1 judge call per gray-band chunk | `403` naming the chunk title |
+| **Answer** | The LLM answers only from the passages and cites `[Title]` | always on | 1 | `502` |
+
+**Latency note.** The answer is returned in one piece (no streaming), and the stages above run before it starts, so latency adds up across them. Calls to the same endpoint are capped by `LLM_MAX_CONCURRENCY` (2) and queue under load. See [Limitations](#limitations).
+
 ---
 
 ## API
@@ -345,3 +359,10 @@ The suite covers guardrails, query planning, retrieval and ACL filtering, the `/
 - **`/search` is unscreened.** It returns raw passages without guardrail checks, so don't expose it to untrusted callers.
 - **Tier 1 is pattern-based** and can be evaded by paraphrasing. Tiers 2 and 3 cover part of the gap, but polite prompt-extraction requests can score low on the classifier and depend on the judge, which a small model can be talked out of. That is why it is advisory.
 - **Chunking** is fixed-size by characters, not sentence- or structure-aware.
+- **Latency.** `/ask` is not streamed: the client gets nothing until the full answer is generated, so a slow model means a long silent wait (about 25 s per call in a short Locust run against a free-tier judge/LLM). On top of that, every request runs sequential LLM round-trips before and after retrieval:
+  - **Guardrails:** the question passes the tier 1-3 ladder, and each retrieved chunk is screened too unless `GUARD_PASSAGES_ENABLED=false`. Gray-band text adds a judge call per question or chunk.
+  - **Scope gate:** a scope check runs before retrieval when `SCOPE_CHECK_ENABLED` is on. It costs one LLM call on the `LLM_*` connection, which is the query planner call (the same call that does decomposition when that is on). If planning fails or times out, it falls back to a standalone judge call, which adds another round-trip.
+  - **Query decomposition:** off by default (`QUERY_DECOMPOSITION_ENABLED`). With `QUERY_DECOMPOSITION_MAX` of 2 or more, the planner call also splits the question into sub-queries. If the scope gate is already on, that call costs nothing extra; otherwise it adds one LLM call. Each sub-query then goes through the injection ladder and is embedded and retrieved separately, and every sub-query's chunks are screened too, so a multi-part question multiplies embedding, retrieval and chunk-screening work. A timeout (`QUERY_DECOMPOSITION_TIMEOUT`) falls back to the original question.
+  - **Queueing:** `LLM_MAX_CONCURRENCY` caps in-flight calls per endpoint, so under load the judge, scope and answer calls queue behind each other.
+
+  Mitigate with a faster or local judge model, `GUARD_PASSAGES_ENABLED=false`, `SCOPE_CHECK_ENABLED=false`, `QUERY_DECOMPOSITION_ENABLED=false`, or a lower `GUARD_JUDGE_TIMEOUT`.
