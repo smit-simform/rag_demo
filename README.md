@@ -102,12 +102,13 @@ Cheap checks run first, so most attacks are rejected in milliseconds without an 
 | Stage | What it does | Setting (default) | Extra LLM calls | On failure |
 |---|---|---|---|---|
 | **Guardrails: question** | Tier 1 rules → Tier 2 classifier → Tier 3 judge (gray band only) on the question | `GUARDRAILS_ENABLED` (on), `GUARD_TIER{1,2,3}_ENABLED` (on) | 0 normally, 1 judge call if gray band | `403`; layer errors follow `GUARD_FAIL_MODE` / `GUARD_JUDGE_FAIL_MODE` |
-| **Query planner** | One structured-output call on `LLM_*` that returns the scope verdict and, if enabled, sub-queries | runs if `SCOPE_CHECK_ENABLED` or decomposition is on | 1 | Falls back to the original question |
-| **Query decomposition** | Splits a multi-part question into up to `QUERY_DECOMPOSITION_MAX` sub-queries, each guarded, embedded and retrieved separately | `QUERY_DECOMPOSITION_ENABLED` (off) | 0 if the planner already runs for scope, otherwise 1 | Falls back to the original question |
-| **Scope gate** | Rejects questions the knowledge base can't answer (jokes, general knowledge) | `SCOPE_CHECK_ENABLED` (on) | 0 (shares the planner call); 1 judge call if planning fails | `422`; judge errors follow `SCOPE_FAIL_MODE` |
+| **Query decomposition** | Splits a multi-part question into up to `QUERY_DECOMPOSITION_MAX` sub-queries, each guarded, embedded and retrieved separately | `QUERY_DECOMPOSITION_ENABLED` (off) | 0 if the scope gate already makes the planner call, otherwise 1 | Falls back to the original question |
+| **Scope gate** | Rejects questions the knowledge base can't answer (jokes, general knowledge) | `SCOPE_CHECK_ENABLED` (on) | 1 (the planner call, shared with decomposition); plus 1 judge call if planning fails | `422`; judge errors follow `SCOPE_FAIL_MODE` |
 | **Retrieval** | Embeds the query and searches Qdrant. The ACL filter is always applied and cannot be turned off | always on | 0 (1 embedding call per sub-query) | `502` or an empty result |
 | **Guardrails: chunks** | Runs the injection ladder on every retrieved chunk to stop indirect injection | `GUARD_PASSAGES_ENABLED` (on) | 0 normally, up to 1 judge call per gray-band chunk | `403` naming the chunk title |
 | **Answer** | The LLM answers only from the passages and cites `[Title]` | always on | 1 | `502` |
+
+Scope gate and query decomposition share one planner call on `LLM_*`, so enabling both costs one call, not two.
 
 **Latency note.** The answer is returned in one piece (no streaming), and the stages above run before it starts, so latency adds up across them. Calls to the same endpoint are capped by `LLM_MAX_CONCURRENCY` (2) and queue under load. See [Limitations](#limitations).
 
