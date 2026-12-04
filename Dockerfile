@@ -4,6 +4,13 @@ ARG APP_PORT=8000
 ENV APP_PORT=${APP_PORT} \
     UV_SYSTEM_PYTHON=1 \
     UV_NO_CACHE=1
+# Corporate TLS inspection (Zscaler) re-signs HTTPS traffic; trust its root CA so
+# outbound calls (OpenRouter, HF) verify. Drop extra *.crt files into certs/.
+COPY certs/ /usr/local/share/ca-certificates/
+RUN update-ca-certificates
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 COPY requirements.txt .
 RUN uv pip install --system --no-cache -r requirements.txt
