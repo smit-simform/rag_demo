@@ -217,12 +217,12 @@ Everything is an environment variable. See [`.env.example`](.env.example) for th
 | Area | Variables |
 |---|---|
 | Chat LLM | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TEMPERATURE`, `LLM_MAX_TOKENS`, `LLM_TIMEOUT`, `LLM_MAX_CONCURRENCY` (2) |
-| Embeddings | `EMBED_BASE_URL`, `EMBED_MODEL`, `EMBED_DIM` (768), `EMBED_TIMEOUT` |
+| Embeddings | `EMBED_BASE_URL`, `EMBED_MODEL`, `EMBED_DIM` (768), `EMBED_TIMEOUT`, `EMBED_MAX_KEEPALIVE_CONNECTIONS` (20) |
 | Storage | `QDRANT_URL`, `COLLECTION`, `QDRANT_DISTANCE`, `SQLITE_PATH` |
-| Retrieval | `CHUNK_SIZE` (1000), `CHUNK_OVERLAP` (150), `TOP_K` (5), `RETRIEVAL_SCORE_THRESHOLD` (0.4) |
+| Retrieval | `CHUNK_SIZE` (1000), `CHUNK_OVERLAP` (150), `TOP_K` (5), `RETRIEVAL_SCORE_THRESHOLD` (0.4), `QUERY_MAX_CHARS` (10000), `SEARCH_MAX_LIMIT` (50) |
 | Query planning | `QUERY_DECOMPOSITION_ENABLED` (false), `QUERY_DECOMPOSITION_MAX` (3), `QUERY_DECOMPOSITION_TIMEOUT` |
-| Guardrails | `GUARDRAILS_ENABLED`, `GUARD_TIER{1,2,3}_ENABLED`, `GUARD_PASSAGES_ENABLED`, `GUARD_TIER2_GRAY_MIN/MAX`, `GUARD_FAIL_MODE`, `GUARD_JUDGE_FAIL_MODE`, `SCOPE_CHECK_ENABLED`, `SCOPE_FAIL_MODE` |
-| Judge connection | `GUARD_JUDGE_BASE_URL`, `GUARD_JUDGE_API_KEY`, `GUARD_JUDGE_MODEL`, `GUARD_JUDGE_TEMPERATURE`, `GUARD_JUDGE_MAX_TOKENS`, `GUARD_JUDGE_TIMEOUT` |
+| Guardrails | `GUARDRAILS_ENABLED`, `GUARD_TIER{1,2,3}_ENABLED`, `GUARD_PASSAGES_ENABLED`, `GUARD_PASSAGES_MAX_WORKERS` (8), `GUARD_TIER2_GRAY_MIN/MAX`, `GUARD_TIER2_MAX_TOKENS` (512), `GUARD_FAIL_MODE`, `GUARD_JUDGE_FAIL_MODE`, `SCOPE_CHECK_ENABLED`, `SCOPE_FAIL_MODE` |
+| Judge connection | `GUARD_JUDGE_BASE_URL`, `GUARD_JUDGE_API_KEY`, `GUARD_JUDGE_MODEL`, `GUARD_JUDGE_TEMPERATURE`, `GUARD_JUDGE_MAX_TOKENS`, `GUARD_JUDGE_TIMEOUT`, `GUARD_JUDGE_MAX_RETRIES` (0), `GUARD_JUDGE_MAX_INPUT_CHARS` (4000) |
 | Ingestion | `DEFAULT_ACL_GROUPS` (`engineering`), `SUPPORTED_EXTENSIONS` (`.txt,.md,.pdf`) |
 | Telemetry | `PHOENIX_COLLECTOR_ENDPOINT`, `PHOENIX_API_KEY`, `LGTM_OTLP_GRPC` |
 
@@ -242,16 +242,55 @@ LLM_MODEL=<provider/model>
 
 ## Load testing & profiling
 
-```bash
-# Locust against /search and /ask (includes a share of blocked prompts)
-locust -f loadtest/locustfile.py --host http://localhost:8000                 # web UI on :8089
-locust -f loadtest/locustfile.py --host http://localhost:8000 --headless -u 10 -r 2 -t 2m --csv data/loadtest
+### Locust load test
 
+[`loadtest/locustfile.py`](loadtest/locustfile.py) drives the running app from the host. Nothing runs inside the container. Start the stack first (`docker compose up -d`) and ingest some documents, otherwise retrieval returns nothing and the results aren't representative.
+
+```bash
+pip install locust            # already in requirements.txt; or: uvx locust -f loadtest/locustfile.py
+
+# Interactive: web UI on http://localhost:8089
+locust -f loadtest/locustfile.py --host http://localhost:8000
+
+# Headless: 10 users, spawn 2/s, run 2 minutes, write CSV stats to data/loadtest_*.csv
+locust -f loadtest/locustfile.py --host http://localhost:8000 \
+    --headless -u 10 -r 2 -t 2m --csv data/loadtest
+```
+
+Each simulated user (`RagUser`) waits 1-3 s between tasks and runs a weighted mix:
+
+| Task | Weight | What it checks |
+|---|---|---|
+| `GET /search` | 4 | `200` and a list of passages. Query comes from the question pool; `limit` is randomised on ~30% of calls. |
+| `POST /ask` | 1 | `200` and a non-empty `answer`. |
+| `POST /ask (blocked)` | ~10% of `/ask` | Injection and off-topic prompts. A `403` (guardrail), `422` (out of scope) or polite `200` refusal counts as a **pass**. |
+
+Stats are grouped by name (`/search`, `/ask`, `/ask (blocked)`), so each endpoint gets one row regardless of query text.
+
+Environment knobs (set before `locust`):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `LOAD_GROUPS` | server default | Comma-separated ACL groups sent with each request |
+| `LOAD_QUESTIONS_FILE` | built-in pool | Path to a file with one question per line; replaces the built-in questions. Use questions your documents can answer. |
+| `LOAD_ASK_TIMEOUT` | `120` | Seconds before an `/ask` call counts as failed |
+| `LOAD_BLOCKED_RATIO` | `0.1` | Share (0-1) of `/ask` calls that use blocked prompts |
+
+```bash
+LOAD_GROUPS=engineering,hr LOAD_QUESTIONS_FILE=questions.txt LOAD_BLOCKED_RATIO=0.2 \
+    locust -f loadtest/locustfile.py --host http://localhost:8000 --headless -u 5 -r 1 -t 5m
+```
+
+`/ask` calls the LLM, so keep `-u` low and expect seconds per request. `/search` also makes a planner LLM call when `QUERY_DECOMPOSITION_ENABLED` is on. To measure the cost of the guardrails, run the same test with `GUARDRAILS_ENABLED=false` (or `GUARD_PASSAGES_ENABLED=false`) and compare the CSVs.
+
+### Profiling
+
+```bash
 # cProfile + pyinstrument over the /ask pipeline, run inside the container
 docker compose exec -T app python - "your question" --runs 3 < scripts/profile_hot_paths.py
 ```
 
-Locust knobs: `LOAD_GROUPS`, `LOAD_QUESTIONS_FILE`, `LOAD_ASK_TIMEOUT`, `LOAD_BLOCKED_RATIO`. Keep `-u` low, since `/ask` calls the LLM. Profiles are written to `data/profiles/`, and `py-spy` is available in the container.
+Profiles are written to `data/profiles/`, and `py-spy` is available in the container.
 
 ---
 
